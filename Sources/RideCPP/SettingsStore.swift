@@ -34,6 +34,13 @@ public final class SettingsStore: ObservableObject {
     @Published public var inlayHintsEnabled: Bool {
         didSet { defaults.set(inlayHintsEnabled, forKey: Keys.inlayHintsEnabled) }
     }
+    /// Plugin ids the user has switched off.
+    ///
+    /// Stored as the *disabled* set, so a plugin that appears in the folder shows up
+    /// switched on — installing it was the decision, and a second one is not needed.
+    @Published public var disabledPluginIDs: Set<String> {
+        didSet { defaults.set(Array(disabledPluginIDs).sorted(), forKey: Keys.disabledPluginIDs) }
+    }
     /// Model used for inline suggestions, empty to pick automatically.
     @Published public var inlineModel: String { didSet { defaults.set(inlineModel, forKey: Keys.inlineModel) } }
 
@@ -67,6 +74,7 @@ public final class SettingsStore: ObservableObject {
         static let inlineModelEnabled = "completion.inlineModelEnabled"
         static let inlineModel = "completion.inlineModel"
         static let inlayHintsEnabled = "editor.inlayHints"
+        static let disabledPluginIDs = "plugins.disabled"
         static let showLineNumbers = "editor.showLineNumbers"
         static let compilerPath = "build.compilerPath"
         static let standard = "build.standard"
@@ -97,6 +105,7 @@ public final class SettingsStore: ObservableObject {
             Keys.inlineModelEnabled: true,
             Keys.inlineModel: "",
             Keys.inlayHintsEnabled: true,
+            Keys.disabledPluginIDs: [String](),
             Keys.showLineNumbers: true,
             Keys.compilerPath: discovered.first?.path ?? "/usr/bin/clang++",
             Keys.standard: "c++17",
@@ -117,6 +126,7 @@ public final class SettingsStore: ObservableObject {
         inlineModelEnabled = defaults.bool(forKey: Keys.inlineModelEnabled)
         inlineModel = defaults.string(forKey: Keys.inlineModel) ?? ""
         inlayHintsEnabled = defaults.bool(forKey: Keys.inlayHintsEnabled)
+        disabledPluginIDs = Set(defaults.stringArray(forKey: Keys.disabledPluginIDs) ?? [])
         compilerPath = defaults.string(forKey: Keys.compilerPath) ?? "/usr/bin/clang++"
         standard = defaults.string(forKey: Keys.standard) ?? "c++17"
         optimization = defaults.string(forKey: Keys.optimization) ?? "-O2"
@@ -179,6 +189,8 @@ public final class SettingsStore: ObservableObject {
         runArguments = ""
         clangFormatStyle = "LLVM"
         clangFormatPath = availableClangFormat ?? ""
+        // Plugins are reset to enabled; nothing about their own state is touched.
+        disabledPluginIDs = []
     }
 
     /// Splits a command-line fragment into arguments, honouring single and

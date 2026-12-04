@@ -43,6 +43,18 @@ targets:
         SKIP_INSTALL: "YES"
         DYLIB_INSTALL_NAME_BASE: "@rpath"
 
+  PluginCore:
+    type: framework
+    platform: macOS
+    sources:
+      - path: Sources/PluginCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ridecpp.PluginCore
+        PRODUCT_NAME: PluginCore
+        SKIP_INSTALL: "YES"
+        DYLIB_INSTALL_NAME_BASE: "@rpath"
+
   EditorWindow:
     type: framework
     platform: macOS
@@ -63,6 +75,11 @@ targets:
     platform: macOS
     sources:
       - path: Sources/BuildKit
+    dependencies:
+      # For `SystemProxy`: the updater and the plugin installer both download over
+      # the network, and the proxy reading lives in one place.
+      - target: PluginCore
+        embed: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ridecpp.BuildKit
@@ -83,6 +100,8 @@ targets:
       - target: EditorCore
         embed: true
       - target: BuildKit
+        embed: true
+      - target: PluginCore
         embed: true
     info:
       path: Sources/RideCPP/Info.plist
@@ -130,6 +149,14 @@ targets:
     dependencies:
       - target: EditorCore
 
+  PluginCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/PluginCoreTests
+    dependencies:
+      - target: PluginCore
+
   EditorWindowTests:
     type: bundle.unit-test
     platform: macOS
@@ -150,6 +177,7 @@ targets:
       - path: Tests/BuildKitTests
     dependencies:
       - target: BuildKit
+      - target: PluginCore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ridecpp.BuildKitTests
@@ -163,12 +191,14 @@ schemes:
         EditorWindow: all
         EditorCore: all
         BuildKit: all
+        PluginCore: all
     run:
       config: Debug
     test:
       config: Debug
       targets:
         - EditorCoreTests
+        - PluginCoreTests
         - EditorWindowTests
         - BuildKitTests
   EditorCore:

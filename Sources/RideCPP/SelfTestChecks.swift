@@ -446,6 +446,10 @@ extension SelfTestRunner {
         let settingsOK = snapshotSettingsView()
         record("settings-window", settingsOK, "snapshot=ridecpp-settings.png")
 
+        // The plugins page: an installed plugin, a broken folder and a disabled
+        // switch all have to render, which is most of what the page has to do.
+        record("plugins-pane-renders", snapshotPluginsPane(), "snapshot=ridecpp-plugins.png")
+
         // 12. Alternating the compiler: every discovered compiler can build.
         if let first = state.documents.first { state.select(first.id) }
         let candidates = Array(SettingsStore.shared.availableCompilers.prefix(3))

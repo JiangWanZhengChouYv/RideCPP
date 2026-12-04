@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 import EditorCore
+import PluginCore
 import BuildKit
 import EditorWindow
 
@@ -597,6 +598,54 @@ final class SelfTestRunner {
         guard let data = rep.representation(using: .png, properties: [:]) else { return false }
         let directory = URL(fileURLWithPath: reportPath).deletingLastPathComponent()
         let file = directory.appendingPathComponent("ridecpp-settings.png")
+        return (try? data.write(to: file)) != nil
+    }
+
+    /// The plugins page renders installed, broken and disabled entries.
+    ///
+    /// Rendered against a scratch folder so the check never depends on — or writes
+    /// to — the user's own plugins directory.
+    func snapshotPluginsPane() -> Bool {
+        let scratch = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ridecpp-selftest-plugins-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        func write(_ folder: String, _ json: String) {
+            let directory = scratch.appendingPathComponent(folder, isDirectory: true)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? json.write(to: directory.appendingPathComponent(PluginManifest.manifestFileName),
+                            atomically: true, encoding: .utf8)
+        }
+        write("format-plus", """
+        {"id":"com.example.format-plus","name":"Format Plus","version":"1.2.0",\
+        "author":"Example","description":"Extra formatting styles.","capabilities":["command","formatter"]}
+        """)
+        write("broken", "{ not json")
+
+        let settings = SettingsStore(defaults: UserDefaults(suiteName: "ridecpp-selftest-plugins")!)
+        settings.disabledPluginIDs = ["com.example.format-plus"]
+        // A catalogue entry is injected directly rather than fetched: the check must
+        // not depend on the network or on what happens to be published today.
+        let center = PluginCenter(directory: scratch,
+                                  indexURL: URL(string: "https://invalid.example/plugins.json")!)
+        let catalogueEntry = PluginIndexEntry(
+            id: "com.example.market", name: "Market Demo", version: "2.0.0",
+            author: "Example", summary: "Shown in the Available section.",
+            entry: "market",
+            downloadURL: URL(string: "https://example.com/market.zip")!,
+            sha256: String(repeating: "a", count: 64),
+            capabilities: [.theme], homepage: nil)
+        center.applyCatalogueForTesting([catalogueEntry])
+
+        let view = NSHostingView(rootView: PluginsPane(center: center)
+            .environmentObject(settings))
+        view.frame = NSRect(x: 0, y: 0, width: 560, height: 460)
+        view.layoutSubtreeIfNeeded()
+        view.displayIfNeeded()
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let data = rep.representation(using: .png, properties: [:]) else { return false }
+        let file = URL(fileURLWithPath: reportPath).deletingLastPathComponent()
+            .appendingPathComponent("ridecpp-plugins.png")
         return (try? data.write(to: file)) != nil
     }
 

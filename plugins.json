@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "plugins": [
+    {
+      "id": "com.ridecpp.hello",
+      "name": "Hello World",
+      "version": "0.1.0",
+      "author": "RideCPP",
+      "summary": "A minimal plugin used to exercise the install and update flow.",
+      "entry": "hello",
+      "downloadURL": "https://github.com/JiangWanZhengChouYv/RideCPP/releases/download/plugin-hello-0.1.0/hello.zip",
+      "sha256": "3f7168a1c75aaf2a5b839630fc201f27f365ffa4c181338232cd611015b1eb1b",
+      "capabilities": [
+        "command"
+      ],
+      "homepage": "https://github.com/JiangWanZhengChouYv/RideCPP"
+    }
+  ]
+}

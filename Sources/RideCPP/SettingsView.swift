@@ -19,6 +19,8 @@ struct SettingsView: View {
                 .tabItem { Label(L10n.t("settings.tab.format"), systemImage: "text.alignleft") }
             predictionTab
                 .tabItem { Label(L10n.t("settings.tab.prediction"), systemImage: "wand.and.stars") }
+            PluginsPane()
+                .tabItem { Label(L10n.t("settings.tab.plugins"), systemImage: "puzzlepiece.extension") }
             generalTab
                 .tabItem { Label(L10n.t("settings.tab.general"), systemImage: "gearshape") }
         }

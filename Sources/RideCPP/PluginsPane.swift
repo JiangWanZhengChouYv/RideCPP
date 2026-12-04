@@ -1,0 +1,377 @@
+import SwiftUI
+import AppKit
+import EditorCore
+import PluginCore
+
+/// Holds the scanned plugin list for the settings page.
+///
+/// Scanning is pulled rather than watched: the folder changes only when the user
+/// installs something, and a file-system watcher on a folder the app creates itself
+/// would be a lot of machinery for a list that a button can refresh.
+@MainActor
+final class PluginCenter: ObservableObject {
+
+    @Published private(set) var entries: [PluginEntry] = []
+    /// Where plugins are read from; shown in the page so the folder is findable.
+    let directory: URL
+    /// The published catalogue, empty until fetched or when the fetch failed.
+    @Published private(set) var catalogue: [PluginIndexEntry] = []
+    @Published private(set) var isLoadingIndex = false
+    @Published private(set) var indexError: String?
+    /// Ids currently being downloaded.
+    @Published private(set) var installing: Set<String> = []
+    /// What went wrong with the last install attempt, per plugin id.
+    @Published private(set) var installErrors: [String: String] = [:]
+
+    private let installer = PluginInstaller()
+    /// Index location; overridable so tests never reach the network.
+    private let indexURL: URL
+
+    init(directory: URL = PluginScanner.defaultDirectory(),
+         indexURL: URL = PluginCenter.defaultIndexURL) {
+        self.directory = directory
+        self.indexURL = indexURL
+        refresh()
+    }
+
+    /// The index published by CI on `main`.
+    static let defaultIndexURL = URL(string:
+        "https://raw.githubusercontent.com/JiangWanZhengChouYv/RideCPP/main/plugins.json")!
+
+    /// Fetches the catalogue.
+    ///
+    /// Failures are reported rather than swallowed: an empty list that is actually a
+    /// network error would look like an empty marketplace.
+    func loadIndex() {
+        guard !isLoadingIndex else { return }
+        isLoadingIndex = true
+        indexError = nil
+        // Same proxy handling as the installer: the index is served from GitHub too.
+        let session = URLSession(configuration: SystemProxy.sessionConfiguration())
+        session.dataTask(with: indexURL) { [weak self] data, response, error in
+            guard let self else { return }
+            func finish(entries: [PluginIndexEntry]?, error message: String?) {
+                DispatchQueue.main.async {
+                    self.isLoadingIndex = false
+                    self.catalogue = entries ?? []
+                    self.indexError = message
+                }
+            }
+            if let error {
+                return finish(entries: nil, error: error.localizedDescription)
+            }
+            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                return finish(entries: nil, error: "HTTP \(http.statusCode)")
+            }
+            guard let data else {
+                return finish(entries: nil, error: "empty response")
+            }
+            switch PluginIndex.parse(data) {
+            case .success(let entries): finish(entries: entries, error: nil)
+            case .failure(let failure): finish(entries: nil, error: failure.message)
+            }
+        }.resume()
+    }
+
+    /// Downloads and installs one plugin, then rescans so it appears as installed.
+    func install(_ entry: PluginIndexEntry) {
+        guard !installing.contains(entry.id) else { return }
+        installing.insert(entry.id)
+        installErrors.removeValue(forKey: entry.id)
+        installer.install(entry, into: directory, progress: { _ in }) { [weak self] result in
+            guard let self else { return }
+            self.installing.remove(entry.id)
+            switch result {
+            case .success:
+                self.refresh()
+            case .failure(let error):
+                self.installErrors[entry.id] = error.message
+            }
+        }
+    }
+
+    /// Feeds a fixed catalogue in, for the self-test.
+    ///
+    /// The alternative would be the test hitting the real index, which makes the
+    /// check fail whenever the network or the published file changes.
+    func applyCatalogueForTesting(_ entries: [PluginIndexEntry]) {
+        catalogue = entries
+        indexError = nil
+    }
+
+    /// The installed entry for `id`, if the plugin is present.
+    func installed(_ id: String) -> PluginEntry? {
+        entries.first { $0.manifest?.id == id }
+    }
+
+    /// Catalogue entries that are not installed yet.
+    var installable: [PluginIndexEntry] {
+        catalogue.filter { installed($0.id) == nil }
+    }
+
+    /// Installed plugins whose catalogue version is newer.
+    func updates() -> [PluginIndexEntry] {
+        catalogue.filter { candidate in
+            guard let current = installed(candidate.id)?.manifest else { return false }
+            return PluginVersion.isNewer(candidate.version, than: current.version)
+        }
+    }
+
+    /// Re-reads the folder.
+    func refresh() {
+        entries = PluginScanner.scan(directory: directory)
+    }
+
+    /// Whether a plugin is switched on.
+    ///
+    /// A folder that failed to load has no id to key the state by, so it is never
+    /// reported as enabled — the row shows its error instead of a control.
+    func isEnabled(_ entry: PluginEntry, settings: SettingsStore) -> Bool {
+        guard let id = entry.manifest?.id else { return false }
+        return !settings.disabledPluginIDs.contains(id)
+    }
+
+    /// Turns a plugin on or off.
+    func setEnabled(_ enabled: Bool, for entry: PluginEntry, settings: SettingsStore) {
+        guard let id = entry.manifest?.id else { return }
+        if enabled {
+            settings.disabledPluginIDs.remove(id)
+        } else {
+            settings.disabledPluginIDs.insert(id)
+        }
+    }
+
+    /// Creates the folder if needed and shows it in Finder.
+    func revealFolder() {
+        PluginScanner.ensureDirectory(directory)
+        NSWorkspace.shared.activateFileViewerSelecting([directory])
+    }
+}
+
+/// The plugins page of the settings window.
+struct PluginsPane: View {
+    @EnvironmentObject private var settings: SettingsStore
+    @StateObject private var center: PluginCenter
+
+    /// `center` is injectable so the page can be rendered against a scratch folder
+    /// instead of the user's real one.
+    @MainActor
+    init(center: PluginCenter? = nil) {
+        _center = StateObject(wrappedValue: center ?? PluginCenter())
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                if center.entries.isEmpty {
+                    emptyState
+                } else {
+                    ForEach(center.entries, id: \.identifier) { entry in
+                        row(for: entry)
+                    }
+                }
+            } header: {
+                Text(L10n.t("plugins.section.installed"))
+            } footer: {
+                Text(center.directory.path)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .textSelection(.enabled)
+            }
+
+            Section {
+                catalogueBody
+            } header: {
+                HStack {
+                    Text(L10n.t("plugins.section.available"))
+                    Spacer()
+                    if center.isLoadingIndex {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+            }
+
+            Section {
+                HStack(spacing: 8) {
+                    Button(L10n.t("plugins.openFolder")) { center.revealFolder() }
+                    Button(L10n.t("plugins.rescan")) { center.refresh() }
+                    Button(L10n.t("plugins.refreshIndex")) { center.loadIndex() }
+                        .disabled(center.isLoadingIndex)
+                    Spacer()
+                }
+                // Stated plainly rather than implied: the list works, the hooks do
+                // not exist yet, and claiming otherwise would make a silent plugin
+                // look broken.
+                Text(L10n.t("plugins.runtimeNotice"))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .formStyle(.grouped)
+        .task {
+            // Fetched when the page opens: the catalogue is only useful in here.
+            center.loadIndex()
+        }
+    }
+
+    @ViewBuilder
+    private var catalogueBody: some View {
+        if let message = center.indexError {
+            Text(L10n.t("plugins.market.unavailable", message))
+                .font(.callout)
+                .foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if center.catalogue.isEmpty {
+            Text(center.isLoadingIndex ? L10n.t("plugins.loading") : L10n.t("plugins.market.empty"))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        } else {
+            let updates = center.updates()
+            let fresh = center.installable
+            if updates.isEmpty, fresh.isEmpty {
+                Text(L10n.t("plugins.market.allInstalled"))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(updates, id: \.id) { entry in
+                marketRow(entry, isUpdate: true)
+            }
+            ForEach(fresh, id: \.id) { entry in
+                marketRow(entry, isUpdate: false)
+            }
+        }
+    }
+
+    private func marketRow(_ entry: PluginIndexEntry, isUpdate: Bool) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(entry.name).font(.system(size: 13, weight: .medium))
+                    Text(entry.version)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                    if !entry.author.isEmpty {
+                        Text(entry.author)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                if !entry.summary.isEmpty {
+                    Text(entry.summary)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let failure = center.installErrors[entry.id] {
+                    Text(failure)
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            if center.installing.contains(entry.id) {
+                ProgressView().controlSize(.small)
+            } else {
+                Button(isUpdate ? L10n.t("plugins.update", entry.version) : L10n.t("plugins.install")) {
+                    center.install(entry)
+                }
+                .controlSize(.small)
+            }
+        }
+        .padding(.vertical, 3)
+    }
+
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.t("plugins.empty.title"))
+                .font(.headline)
+            Text(L10n.t("plugins.empty.detail"))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(PluginManifest.manifestFileName)
+                .font(.system(size: 11, design: .monospaced))
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(Color(nsColor: .textBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+        }
+        .padding(.vertical, 6)
+    }
+
+    @ViewBuilder
+    private func row(for entry: PluginEntry) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                titleLine(entry)
+                if let manifest = entry.manifest {
+                    if !manifest.summary.isEmpty {
+                        Text(manifest.summary)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if !manifest.capabilities.isEmpty {
+                        capabilityChips(manifest.capabilities)
+                    }
+                } else if let failure = entry.failure {
+                    Text(failure.message)
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            if entry.isLoaded {
+                Toggle("", isOn: enabledBinding(for: entry))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
+        }
+        .padding(.vertical, 3)
+    }
+
+    private func titleLine(_ entry: PluginEntry) -> some View {
+        HStack(spacing: 6) {
+            Text(entry.title)
+                .font(.system(size: 13, weight: .medium))
+            if let version = entry.manifest?.version, !version.isEmpty {
+                Text(version)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            if let author = entry.manifest?.author, !author.isEmpty {
+                Text(author)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+    }
+
+    private func capabilityChips(_ capabilities: [PluginManifest.Capability]) -> some View {
+        HStack(spacing: 4) {
+            ForEach(capabilities, id: \.rawValue) { capability in
+                Text(capability.displayName)
+                    .font(.system(size: 10))
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Color.accentColor.opacity(0.12))
+                    .foregroundStyle(Color.accentColor)
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
+            }
+        }
+        .padding(.top, 1)
+    }
+
+    private func enabledBinding(for entry: PluginEntry) -> Binding<Bool> {
+        Binding(
+            get: { center.isEnabled(entry, settings: settings) },
+            set: { center.setEnabled($0, for: entry, settings: settings) }
+        )
+    }
+}

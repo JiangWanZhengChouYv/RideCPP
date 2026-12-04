@@ -1,4 +1,5 @@
 import Foundation
+import PluginCore
 
 /// Downloads an update disk image, reporting real byte progress.
 ///
@@ -211,42 +212,6 @@ extension UpdateDownloader: URLSessionDownloadDelegate {
         DispatchQueue.main.async { [weak self] in
             self?.onCompletion?(.failure(error))
         }
-    }
-}
-
-/// Reads the system proxy configuration so downloads work behind a proxy.
-public enum SystemProxy {
-
-    /// A `URLSession`-shaped proxy dictionary, or nil when no proxy is configured.
-    public static func settings() -> [AnyHashable: Any]? {
-        guard let proxy = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [AnyHashable: Any] else {
-            return nil
-        }
-        // Only HTTP/HTTPS proxying is needed here; SOCKS is passed through as well
-        // because some setups only expose that.
-        var result: [AnyHashable: Any] = [:]
-        if let enabled = proxy[kCFNetworkProxiesHTTPEnable as String] as? Int, enabled == 1,
-           let host = proxy[kCFNetworkProxiesHTTPProxy as String] as? String {
-            let port = proxy[kCFNetworkProxiesHTTPPort as String] as? Int ?? 0
-            result[kCFNetworkProxiesHTTPEnable as String] = 1
-            result[kCFNetworkProxiesHTTPProxy as String] = host
-            result[kCFNetworkProxiesHTTPPort as String] = port
-        }
-        if let enabled = proxy[kCFNetworkProxiesHTTPSEnable as String] as? Int, enabled == 1,
-           let host = proxy[kCFNetworkProxiesHTTPSProxy as String] as? String {
-            let port = proxy[kCFNetworkProxiesHTTPSPort as String] as? Int ?? 0
-            result[kCFNetworkProxiesHTTPSEnable as String] = 1
-            result[kCFNetworkProxiesHTTPSProxy as String] = host
-            result[kCFNetworkProxiesHTTPSPort as String] = port
-        }
-        if let enabled = proxy[kCFNetworkProxiesSOCKSEnable as String] as? Int, enabled == 1,
-           let host = proxy[kCFNetworkProxiesSOCKSProxy as String] as? String {
-            let port = proxy[kCFNetworkProxiesSOCKSPort as String] as? Int ?? 0
-            result[kCFNetworkProxiesSOCKSEnable as String] = 1
-            result[kCFNetworkProxiesSOCKSProxy as String] = host
-            result[kCFNetworkProxiesSOCKSPort as String] = port
-        }
-        return result.isEmpty ? nil : result
     }
 }
 

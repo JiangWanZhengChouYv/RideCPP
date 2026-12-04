@@ -238,3 +238,39 @@
 "status.renamed" = "Renamed %d references";
 
 "edit.rename" = "Rename Symbol";
+
+/* Plugins */
+"settings.tab.plugins" = "Plugins";
+"plugins.section.installed" = "Installed Plugins";
+"plugins.openFolder" = "Open Plugins Folder";
+"plugins.rescan" = "Rescan";
+"plugins.runtimeNotice" = "The list and its switches work. The runtime that would run plugins is not implemented yet, so a plugin does nothing for now.";
+"plugins.empty.title" = "No plugins installed";
+"plugins.empty.detail" = "Put a folder in the plugins directory with a plugin.json inside it, then press Rescan.";
+"plugin.capability.command" = "commands";
+"plugin.capability.theme" = "theme";
+"plugin.capability.language" = "language";
+"plugin.capability.formatter" = "formatting";
+"plugin.capability.build" = "build";
+"plugin.error.missingManifest" = "No plugin.json in this folder";
+"plugin.error.malformed" = "plugin.json is invalid: %@";
+"plugin.error.invalidIdentifier" = "Plugin id \"%@\" is not valid (lowercase letters, digits, . - _ only)";
+
+/* Plugin market */
+"plugins.section.available" = "Available";
+"plugins.install" = "Install";
+"plugins.update" = "Update to %@";
+"plugins.installed" = "Installed";
+"plugins.refreshIndex" = "Refresh Index";
+"plugins.market.unavailable" = "Could not load the plugin list: %@";
+"plugin.install.downloadFailed" = "Download failed: %@";
+"plugin.install.checksumMismatch" = "Checksum mismatch. Expected %@, got %@.";
+"plugin.install.notAZip" = "The download is not a plugin archive.";
+"plugin.install.missingEntryPoint" = "The archive does not contain %@.";
+"plugin.install.archiveUnreadable" = "Could not unpack the archive: %@";
+"pluginIndex.error.notAnObject" = "The plugin index is not in the expected format.";
+"pluginIndex.error.unsupportedFormat" = "The plugin index uses format %d, which this version does not understand.";
+"pluginIndex.error.malformedEntry" = "The plugin index has a bad entry: %@";
+"plugins.loading" = "Loading…";
+"plugins.market.empty" = "No plugins are published yet.";
+"plugins.market.allInstalled" = "Everything published is already installed.";

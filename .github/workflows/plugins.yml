@@ -1,0 +1,76 @@
+# 插件注册表：校验 PR，并在 main 上重新生成索引。
+#
+# plugins.json 只由这里生成。人工改动会被 `--check` 判为过期，所以绕不过审查。
+name: Plugins
+
+on:
+  pull_request:
+    paths:
+      - "plugins/**"
+      - "scripts/build-plugin-index.py"
+      - ".github/workflows/plugins.yml"
+  push:
+    branches: [main]
+    paths:
+      - "plugins/**"
+      - "scripts/build-plugin-index.py"
+      - ".github/workflows/plugins.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    name: 校验插件注册
+    runs-on: macos-15
+    outputs:
+      changed: ${{ steps.changed.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 需要在 push 到 main 时提交重新生成的索引。
+          fetch-depth: 0
+
+      - name: 校验 plugin.json
+        run: python3 scripts/build-plugin-index.py --check
+
+      - name: 校验下载地址可达且校验和匹配
+        # 只对本次 PR 改动过的插件做网络检查，避免每次全量下载。
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/verify-plugin-downloads.py --changed-since "$BASE_SHA"
+
+      - name: 检查索引是否被手工改动
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          if git diff --quiet "origin/${{ github.base_ref }}" -- plugins.json; then
+            exit 0
+          fi
+          echo "::error::plugins.json 是 CI 生成的，请不要手工修改。"
+          echo "改动 plugins/ 下的 plugin.json 即可，合并后索引会自动更新。"
+          exit 1
+
+      - name: 标记是否需要重新生成
+        id: changed
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          python3 scripts/build-plugin-index.py --write
+          if git diff --quiet -- plugins.json; then
+            echo "any=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "any=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 提交更新后的索引
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed.outputs.any == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add plugins.json
+          git commit -m "Regenerate the plugin index"
+          git push

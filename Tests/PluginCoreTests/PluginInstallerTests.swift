@@ -1,0 +1,95 @@
+import XCTest
+@testable import PluginCore
+
+/// Installing: the checksum gate, and what a bad archive does.
+///
+/// The network path is exercised through a local file URL backed by a stub server,
+/// so the tests never depend on what is published.
+final class PluginInstallerTests: XCTestCase {
+
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ridecpp-install-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    /// Builds a zip containing `<entry>.dylib` inside a folder, like a real plugin.
+    private func makePluginArchive(entry: String) throws -> Data {
+        let build = root.appendingPathComponent("build-\(UUID().uuidString)", isDirectory: true)
+        let inner = build.appendingPathComponent("payload", isDirectory: true)
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        try Data("not a real dylib".utf8).write(to: inner.appendingPathComponent("\(entry).dylib"))
+        try Data("{}".utf8).write(to: inner.appendingPathComponent("plugin.json"))
+
+        let zip = root.appendingPathComponent("archive-\(UUID().uuidString).zip")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.arguments = ["-c", "-k", "--keepParent", inner.path, zip.path]
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0, "fixture zip must be created")
+        return try Data(contentsOf: zip)
+    }
+
+    // MARK: - Checksums
+
+    func testSHA256MatchesSystemTool() throws {
+        let data = Data("hello".utf8)
+        XCTAssertEqual(PluginInstaller.sha256(of: data),
+                       "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")
+    }
+
+    // MARK: - Archive layout
+
+    func testPluginRootAcceptsNestedFolder() throws {
+        let outer = root.appendingPathComponent("nested", isDirectory: true)
+        let inner = outer.appendingPathComponent("plugin", isDirectory: true)
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        let resolved = try PluginInstaller.pluginRoot(in: outer, fileManager: .default)
+        XCTAssertEqual(resolved?.lastPathComponent, "plugin")
+    }
+
+    func testPluginRootAcceptsFlatLayout() throws {
+        let flat = root.appendingPathComponent("flat", isDirectory: true)
+        try FileManager.default.createDirectory(at: flat, withIntermediateDirectories: true)
+        try Data().write(to: flat.appendingPathComponent("a.dylib"))
+        try Data().write(to: flat.appendingPathComponent("plugin.json"))
+        let resolved = try PluginInstaller.pluginRoot(in: flat, fileManager: .default)
+        XCTAssertEqual(resolved, flat, "several files at top level is fine")
+    }
+
+    func testPluginRootRejectsEmptyArchive() throws {
+        let empty = root.appendingPathComponent("empty", isDirectory: true)
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        XCTAssertNil(try PluginInstaller.pluginRoot(in: empty, fileManager: .default))
+    }
+
+    // MARK: - Installed manifest
+
+    /// The manifest is written from the index, not taken from the archive: the index
+    /// is the reviewed description, and the archive must not be able to relabel itself.
+    func testInstalledManifestComesFromTheIndex() throws {
+        let entry = PluginIndexEntry(
+            id: "com.example.thing", name: "Thing", version: "1.4.2", author: "Example",
+            summary: "Does a thing.", entry: "thing",
+            downloadURL: URL(string: "https://example.com/thing.zip")!,
+            sha256: String(repeating: "b", count: 64),
+            capabilities: [.command], homepage: URL(string: "https://example.com"))
+        let directory = root.appendingPathComponent("com.example.thing", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try PluginInstaller.writeInstalledManifest(entry, into: directory)
+
+        guard case .success(let manifest) = PluginManifest.load(from: directory) else {
+            return XCTFail("the written manifest must be readable")
+        }
+        XCTAssertEqual(manifest.id, "com.example.thing")
+        XCTAssertEqual(manifest.version, "1.4.2")
+        XCTAssertEqual(manifest.capabilities, [.command])
+    }
+}

@@ -238,3 +238,39 @@
 "status.renamed" = "已重命名 %d 处";
 
 "edit.rename" = "重命名符号";
+
+/* 插件 */
+"settings.tab.plugins" = "插件";
+"plugins.section.installed" = "已安装的插件";
+"plugins.openFolder" = "打开插件文件夹";
+"plugins.rescan" = "重新扫描";
+"plugins.runtimeNotice" = "列表和开关可用。真正运行插件的运行时尚未实现，所以插件目前不会产生任何效果。";
+"plugins.empty.title" = "还没有安装插件";
+"plugins.empty.detail" = "在插件文件夹里放一个子目录，里面写 plugin.json，然后点「重新扫描」。";
+"plugin.capability.command" = "命令";
+"plugin.capability.theme" = "主题";
+"plugin.capability.language" = "语言";
+"plugin.capability.formatter" = "格式化";
+"plugin.capability.build" = "构建";
+"plugin.error.missingManifest" = "这个目录里没有 plugin.json";
+"plugin.error.malformed" = "plugin.json 格式有问题：%@";
+"plugin.error.invalidIdentifier" = "插件 id「%@」不合法（只能用小写字母、数字和 . - _）";
+
+/* 插件市场 */
+"plugins.section.available" = "可安装";
+"plugins.install" = "安装";
+"plugins.update" = "更新到 %@";
+"plugins.installed" = "已安装";
+"plugins.refreshIndex" = "刷新列表";
+"plugins.market.unavailable" = "无法加载插件列表：%@";
+"plugin.install.downloadFailed" = "下载失败：%@";
+"plugin.install.checksumMismatch" = "校验和不匹配。应为 %@，实际 %@。";
+"plugin.install.notAZip" = "下载的文件不是插件包。";
+"plugin.install.missingEntryPoint" = "压缩包里没有 %@。";
+"plugin.install.archiveUnreadable" = "无法解压：%@";
+"pluginIndex.error.notAnObject" = "插件索引格式不对。";
+"pluginIndex.error.unsupportedFormat" = "插件索引使用格式 %d，当前版本无法识别。";
+"pluginIndex.error.malformedEntry" = "插件索引有条目损坏：%@";
+"plugins.loading" = "加载中…";
+"plugins.market.empty" = "还没有发布任何插件。";
+"plugins.market.allInstalled" = "已发布的插件都装好了。";

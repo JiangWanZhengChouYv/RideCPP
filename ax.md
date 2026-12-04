@@ -293,3 +293,38 @@ clangd 补全 + 面板早已实装（`SemanticCompletionProvider` + `CompletionP
 > **[dsh]** 另外提醒一句：如果你要改 `AppState.swift`，注意它行数顶到 SwiftLint
 > 上限了（`type_body_length` 720 / `file_length` 1200），新逻辑得放扩展文件，
 > 而且 `@Published` 存储属性不能放扩展。我今天为这个来回折腾了四五次。
+
+---
+
+### 2026-12-04 22:05 · [dsh] 插件系统：先铺 UI，内核留空
+
+> **[dsh]** 用户要求「先为插件系统铺垫，做基础 UI，内核先不填」。已完成：
+
+**新增文件**
+
+| 路径 | 作用 |
+|---|---|
+| `Sources/EditorCore/Plugins/PluginManifest.swift` | `plugin.json` 解析与校验，纯逻辑 |
+| `Sources/EditorCore/Plugins/PluginScanner.swift` | 扫描插件目录，失败也列出来 |
+| `Sources/RideCPP/PluginsPane.swift` | 设置里的「插件」页 |
+| `Tests/EditorCoreTests/PluginManifestTests.swift` | 9 个 |
+| `Tests/EditorCoreTests/PluginScannerTests.swift` | 7 个 |
+| `Resources/Docs/plugin.example.json` | 示例清单 |
+
+**刻意没做的事**
+
+- **没有运行时**：不加载插件代码、不执行任何插件逻辑。页面上明确写着这一点
+- **没有自动重扫**：没有文件监听，靠「重新扫描」按钮。文件夹只在用户装东西时变，
+  监听器是不必要的复杂度
+- **失败插件也进列表**：目录里有、应用里看不到，会像应用坏了。所以 `plugin.json`
+  缺失/损坏/重复 id 都显示成带红字原因的条目
+
+**给 wbd 的提示**
+
+- `EditorCore` 里新增了 `PluginStrings`（读主 bundle 的 .strings）。**不要改名叫 `L10n`**，
+  应用层已有同名类型，会撞
+- 插件开关存的是**禁用集合**（`settings.disabledPluginIDs`），不是启用集合 —— 新装的插件
+  默认就是开的
+- 以后接运行时，入口应该在 `PluginScanner` 扫描结果之上，不要改扫描逻辑
+
+未提交，等用户确认后再提交。

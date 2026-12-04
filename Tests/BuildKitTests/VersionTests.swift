@@ -1,4 +1,5 @@
 import XCTest
+import PluginCore
 @testable import BuildKit
 
 final class VersionTests: XCTestCase {
