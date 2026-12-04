@@ -162,7 +162,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="生成插件索引")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--write", action="store_true", help="写入 plugins.json")
-    group.add_argument("--check", action="store_true", help="只校验，不写文件")
+    group.add_argument("--check", action="store_true", help="只校验插件，不写文件")
+    group.add_argument("--verify-index", action="store_true",
+                       help="校验插件，并确认已提交的 plugins.json 没有过期")
     args = parser.parse_args()
 
     entries, problems = collect()
@@ -177,7 +179,15 @@ def main() -> int:
     rendered = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
 
     if args.check:
-        # PR 上还要确认已提交的 plugins.json 没有过期：有人手改索引时这里会失败。
+        # Only the plugin files. A pull request that adds a plugin legitimately has
+        # an out-of-date index — CI regenerates it after the merge — so requiring
+        # freshness here would fail every correct submission.
+        print(f"校验通过：{len(entries)} 个插件。")
+        return 0
+
+    if args.verify_index:
+        # After the merge: the committed index must match what the plugin files
+        # produce. This is what catches a hand-edited index.
         if OUTPUT.is_file():
             current = OUTPUT.read_text(encoding="utf-8")
             if current != rendered:
@@ -187,7 +197,7 @@ def main() -> int:
                     file=sys.stderr,
                 )
                 return 1
-        print(f"校验通过：{len(entries)} 个插件。")
+        print(f"索引一致：{len(entries)} 个插件。")
         return 0
 
     if args.write:
