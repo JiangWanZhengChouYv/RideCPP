@@ -39,12 +39,21 @@ final class PluginHealthTests: XCTestCase {
         let code = """
         import Foundation
 
-        @_cdecl("ridecpp_plugin_entry")
-        public func entry() -> UnsafePointer<CChar>? {
-            let text = "\(escaped)"
+        private func copyOut(_ text: String) -> UnsafePointer<CChar>? {
             let buffer = UnsafeMutablePointer<CChar>.allocate(capacity: text.utf8.count + 1)
             _ = text.withCString { strcpy(buffer, $0) }
             return UnsafePointer(buffer)
+        }
+
+        @_cdecl("ridecpp_plugin_entry")
+        public func entry() -> UnsafePointer<CChar>? {
+            copyOut("\(escaped)")
+        }
+
+        // The fixture declares a command, so it must also export a runner.
+        @_cdecl("ridecpp_plugin_command")
+        public func runCommand(_ input: UnsafePointer<CChar>?) -> UnsafePointer<CChar>? {
+            copyOut(#"{"action":"none"}"#)
         }
         """
         try code.write(to: source, atomically: true, encoding: .utf8)

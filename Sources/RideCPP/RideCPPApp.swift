@@ -88,6 +88,25 @@ struct AppCommands: Commands {
                 .disabled(!state.find.isVisible)
         }
 
+        // Plugin commands get their own menu so it is obvious which entries come
+        // from outside the app.
+        //
+        // The menu is always present and only its items vary. Creating or removing
+        // a whole `CommandMenu` while SwiftUI rebuilds the main menu makes AppKit
+        // hit an assertion inside `-[NSMenu itemArray]` and abort the process.
+        CommandMenu(L10n.t("menu.plugins")) {
+            ForEach(state.pluginCommands) { item in
+                Button(item.command.title) {
+                    state.runPluginCommand(pluginID: item.pluginID, commandID: item.command.id)
+                }
+                .disabled(state.selectedDocument == nil)
+            }
+            if state.pluginCommands.isEmpty {
+                Button(L10n.t("plugins.menu.empty")) {}
+                    .disabled(true)
+            }
+        }
+
         CommandMenu(L10n.codeMenuTitle) {
             Button(L10n.t("edit.toggleComment")) {
                 state.selectedDocument?.engine.textView.toggleComment(nil)

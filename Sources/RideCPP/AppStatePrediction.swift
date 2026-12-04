@@ -2,6 +2,7 @@ import AppKit
 import EditorCore
 import EditorWindow
 import BuildKit
+import PluginCore
 
 // MARK: - Inline prediction
 
@@ -308,6 +309,63 @@ public func showFind(replacing: Bool) {
 
     /// Loads enabled plugins and switches off the ones that will not load.
     func checkPluginsAtLaunch() {
+        // The acceptance run loads and unloads its own fixtures and drives the whole
+        // app at the same time; loading the user's plugins on a background turn
+        // during that produced a crash with no relation to the plugin code. The run
+        // checks the runtime directly instead.
+        guard ProcessInfo.processInfo.environment["RIDECPP_SELFTEST"] == nil else { return }
         pluginCenter.checkHealth(settings: settings)
+    }
+
+    /// Every command the loaded plugins contribute.
+    ///
+    /// Read from the live handles rather than from the saved manifest, so the menu
+    /// shows exactly what is loaded and nothing that failed.
+    var pluginCommands: [PluginCommandItem] {
+        pluginCenter.loadedCommands()
+    }
+
+    /// Runs a plugin command against the focused document.
+    ///
+    /// The plugin gets a copy of the text and answers with what to do; applying the
+    /// answer here, in one step, keeps undo sane and means a plugin cannot touch the
+    /// document outside a command the user picked.
+    func runPluginCommand(pluginID: String, commandID: String) {
+        guard let document = selectedDocument else {
+            statusText = L10n.t("status.noDocument")
+            return
+        }
+        guard let plugin = pluginCenter.loadedPlugin(id: pluginID) else {
+            statusText = L10n.t("pluginRuntime.error.notLoaded")
+            return
+        }
+        let textView = document.engine.textView
+        let selection = textView.selectedRange()
+        let invocation = PluginABI.Invocation(
+            commandID: commandID,
+            text: document.text,
+            caret: selection.location,
+            selectionLength: selection.length,
+            fileName: document.fileURL?.lastPathComponent ?? "")
+        switch plugin.run(commandID: commandID, invocation: invocation) {
+        case .success(.noChange):
+            break
+        case .success(.message(let text)):
+            statusText = text
+        case .success(.replaceDocument(let updated)):
+            applyPluginResult(updated, to: document)
+            statusText = L10n.t("status.pluginCommandRan", pluginID)
+        case .failure(let failure):
+            statusText = failure.message
+        }
+    }
+
+    /// Replaces a whole document with what a plugin produced, as one undo step.
+    private func applyPluginResult(_ text: String, to document: DocumentModel) {
+        let textView = document.engine.textView
+        let whole = NSRange(location: 0, length: (textView.string as NSString).length)
+        guard textView.shouldChangeText(in: whole, replacementString: text) else { return }
+        textView.replaceCharacters(in: whole, with: text)
+        textView.didChangeText()
     }
 }

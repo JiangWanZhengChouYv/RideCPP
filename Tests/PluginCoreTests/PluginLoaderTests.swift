@@ -32,12 +32,22 @@ final class PluginLoaderTests: XCTestCase {
         let code = """
         import Foundation
 
-        \(attribute)
-        public func entry() -> UnsafePointer<CChar>? {
-            let text = "\(escaped)"
+        private func copyOut(_ text: String) -> UnsafePointer<CChar>? {
             let buffer = UnsafeMutablePointer<CChar>.allocate(capacity: text.utf8.count + 1)
             _ = text.withCString { strcpy(buffer, $0) }
             return UnsafePointer(buffer)
+        }
+
+        \(attribute)
+        public func entry() -> UnsafePointer<CChar>? {
+            copyOut("\(escaped)")
+        }
+
+        // Declaring commands obliges a plugin to export the runner, so the fixture
+        // provides one that does nothing.
+        @_cdecl("ridecpp_plugin_command")
+        public func runCommand(_ input: UnsafePointer<CChar>?) -> UnsafePointer<CChar>? {
+            copyOut(#"{"action":"none"}"#)
         }
         """
         try code.write(to: source, atomically: true, encoding: .utf8)

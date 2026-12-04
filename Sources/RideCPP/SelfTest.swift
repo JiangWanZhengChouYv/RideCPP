@@ -673,6 +673,14 @@ final class SelfTestRunner {
                 _ = text.withCString { strcpy(buffer, $0) }
                 return UnsafePointer(buffer)
             }
+            // Declaring a command obliges the plugin to export a runner.
+            @_cdecl("ridecpp_plugin_command")
+            public func runCommand(_ input: UnsafePointer<CChar>?) -> UnsafePointer<CChar>? {
+                let text = #"{"action":"none"}"#
+                let buffer = UnsafeMutablePointer<CChar>.allocate(capacity: text.utf8.count + 1)
+                _ = text.withCString { strcpy(buffer, $0) }
+                return UnsafePointer(buffer)
+            }
             """.write(to: directory.appendingPathComponent("main.swift"),
                       atomically: true, encoding: .utf8)
         } catch {

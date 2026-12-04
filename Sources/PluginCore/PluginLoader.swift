@@ -18,16 +18,47 @@ public final class PluginLoader {
         public let descriptor: PluginABI.Descriptor
         /// Handle from `dlopen`; the library stays resident until this is closed.
         let handle: UnsafeMutableRawPointer
+        /// The command entry point, resolved once at load time.
+        ///
+        /// Resolved eagerly so a plugin that declares commands but exports no way to
+        /// run them is caught at load, not the first time the user picks one.
+        private let runCommand: CommandFunction?
 
-        init(id: String, descriptor: PluginABI.Descriptor, handle: UnsafeMutableRawPointer) {
+        init(id: String, descriptor: PluginABI.Descriptor, handle: UnsafeMutableRawPointer,
+             runCommand: CommandFunction?) {
             self.id = id
             self.descriptor = descriptor
             self.handle = handle
+            self.runCommand = runCommand
         }
 
-        deinit {
-            dlclose(handle)
+        /// Runs one of this plugin's commands.
+        ///
+        /// The invocation is handed over as a C string the plugin copies before
+        /// returning; ownership of the reply stays with the plugin, and this side
+        /// copies it out immediately.
+        public func run(commandID: String, invocation: PluginABI.Invocation)
+            -> Result<PluginABI.Outcome, PluginABI.RunFailure> {
+            guard let runCommand else { return .failure(.symbolMissing) }
+            let payload = PluginABI.encode(invocation)
+            let reply = payload.withCString { pointer -> String? in
+                guard let result = runCommand(pointer) else { return nil }
+                return String(cString: result)
+            }
+            guard let reply else { return .failure(.returnedNothing) }
+            return PluginABI.parseOutcome(reply)
         }
+
+        // Deliberately no `dlclose`.
+        //
+        // Unloading a dylib that was built with Swift is not safe in-process: the
+        // plugin's Swift metadata can still be referenced by the runtime after the
+        // image is unmapped, and reclaiming it aborts the app (observed as an
+        // uncaught C++ exception during teardown, several checks after the plugin
+        // was checked). A failed plugin therefore leaks one mapped image for the
+        // life of the process, which costs a few hundred kilobytes and cannot
+        // corrupt anything.
+        deinit {}
     }
 
     public enum LoadFailure: Error, Equatable {
@@ -57,6 +88,9 @@ public final class PluginLoader {
     /// Calls one exported function that takes no arguments and returns a C string.
     typealias EntryFunction = @convention(c) () -> UnsafePointer<CChar>?
 
+    /// Calls a command with a JSON argument and returns a JSON reply.
+    typealias CommandFunction = @convention(c) (UnsafePointer<CChar>?) -> UnsafePointer<CChar>?
+
     public init() {}
 
     /// Loads the plugin in `directory` and reads its descriptor.
@@ -74,19 +108,26 @@ public final class PluginLoader {
             return .failure(.openFailed(detail))
         }
         guard let symbol = dlsym(handle, PluginABI.entrySymbol) else {
-            dlclose(handle)
             return .failure(.symbolMissing)
         }
         let function = unsafeBitCast(symbol, to: EntryFunction.self)
         guard let reply = function() else {
-            dlclose(handle)
             return .failure(.returnedNothing)
         }
         switch PluginABI.parse(String(cString: reply)) {
         case .success(let descriptor):
-            return .success(LoadedPlugin(id: id, descriptor: descriptor, handle: handle))
+            // Resolved now: a plugin that offers commands without a way to run them
+            // is broken, and finding that out at load is much better than when the
+            // user picks the command from the menu.
+            let commandFunction: CommandFunction? = descriptor.commands.isEmpty
+                ? nil
+                : dlsym(handle, PluginABI.commandSymbol).map { unsafeBitCast($0, to: CommandFunction.self) }
+            if !descriptor.commands.isEmpty, commandFunction == nil {
+                return .failure(.rejected(PluginABI.RunFailure.symbolMissing.message))
+            }
+            return .success(LoadedPlugin(id: id, descriptor: descriptor, handle: handle,
+                                          runCommand: commandFunction))
         case .failure(let failure):
-            dlclose(handle)
             return .failure(.rejected(failure.message))
         }
     }

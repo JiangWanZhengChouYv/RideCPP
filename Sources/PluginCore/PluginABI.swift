@@ -18,8 +18,14 @@ import Foundation
 /// of a misinterpreted pointer.
 public enum PluginABI {
 
-    /// The symbol every plugin must export.
+    /// The symbol every plugin must export to describe itself.
     public static let entrySymbol = "ridecpp_plugin_entry"
+
+    /// The symbol a plugin exports to run one of its commands.
+    ///
+    /// Separate from the descriptor symbol so a plugin that only contributes a
+    /// theme does not need to implement anything that runs.
+    public static let commandSymbol = "ridecpp_plugin_command"
 
     /// What the host understands. A plugin declaring a higher version is refused
     /// rather than tried: guessing at its meaning is how a host crashes.
@@ -114,6 +120,115 @@ public enum PluginABI {
                                     shortcut: (shortcut?.isEmpty ?? true) ? nil : shortcut))
         }
         return .success(Descriptor(abiVersion: version, commands: commands))
+    }
+}
+
+// MARK: - Running commands
+
+public extension PluginABI {
+
+    /// What the editor gives a command to work on.
+    ///
+    /// Only what a command legitimately needs: the text, where the caret is, and
+    /// which file. No window, no file system, no process — a command that could
+    /// reach those could do anything, and the ABI is the place to be small.
+    struct Invocation: Equatable, Sendable {
+        public let commandID: String
+        public let text: String
+        /// UTF-16 offset of the caret.
+        public let caret: Int
+        /// UTF-16 range of the selection, when there is one.
+        public let selectionLength: Int
+        /// Base file name, for a command that wants to branch on it.
+        public let fileName: String
+
+        public init(commandID: String, text: String, caret: Int,
+                    selectionLength: Int, fileName: String) {
+            self.commandID = commandID
+            self.text = text
+            self.caret = caret
+            self.selectionLength = selectionLength
+            self.fileName = fileName
+        }
+    }
+
+    /// What a command wants the editor to do.
+    ///
+    /// A closed set of outcomes rather than a callback the plugin can call later:
+    /// a plugin that keeps running after it returns could touch the document while
+    /// the user is typing, and there would be no way to bound it.
+    enum Outcome: Equatable, Sendable {
+        /// Replace the whole document.
+        case replaceDocument(String)
+        /// Do nothing.
+        case noChange
+        /// Report a message without touching the text.
+        case message(String)
+    }
+
+    enum RunFailure: Error, Equatable {
+        case symbolMissing
+        case returnedNothing
+        case notJSON
+        case unknownAction(String)
+        case missingText
+
+        public var message: String {
+            switch self {
+            case .symbolMissing:
+                return PluginRuntimeStrings.text("pluginRuntime.error.symbolMissing",
+                                                 PluginABI.commandSymbol)
+            case .returnedNothing:
+                return PluginRuntimeStrings.text("pluginRuntime.error.returnedNothing")
+            case .notJSON:
+                return PluginRuntimeStrings.text("pluginRuntime.error.notJSON")
+            case .unknownAction(let action):
+                return PluginRuntimeStrings.text("pluginRuntime.error.unknownAction", action)
+            case .missingText:
+                return PluginRuntimeStrings.text("pluginRuntime.error.missingText")
+            }
+        }
+    }
+
+    /// Encodes an invocation for the plugin to read.
+    static func encode(_ invocation: Invocation) -> String {
+        let object: [String: Any] = [
+            "command": invocation.commandID,
+            "text": invocation.text,
+            "caret": invocation.caret,
+            "selectionLength": invocation.selectionLength,
+            "fileName": invocation.fileName
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: object),
+              let text = String(data: data, encoding: .utf8) else {
+            return "{}"
+        }
+        return text
+    }
+
+    /// Reads what a command wants to do.
+    static func parseOutcome(_ reply: String) -> Result<Outcome, RunFailure> {
+        guard let raw = reply.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else {
+            return .failure(.notJSON)
+        }
+        let action = (root["action"] as? String) ?? ""
+        switch action {
+        case "replace":
+            guard let text = root["text"] as? String else {
+                return .failure(.missingText)
+            }
+            return .success(.replaceDocument(text))
+        case "message":
+            return .success(.message(root["text"] as? String ?? ""))
+        case "none":
+            return .success(.noChange)
+        default:
+            // An unrecognised action is refused rather than treated as "none": a
+            // plugin written for a newer host would otherwise appear to work and
+            // silently do nothing.
+            return .failure(.unknownAction(action))
+        }
     }
 }
 

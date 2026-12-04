@@ -16,11 +16,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -104,6 +107,48 @@ def verify(directory: Path) -> list[str]:
             f"  声明：{expected}\n"
             f"  实际：{actual}\n"
             f"  请确认 zip 没有重新打包，并更新 plugin.json 里的 sha256。"
+        ]
+
+    return check_archive(body, manifest)
+
+
+def check_archive(body: bytes, manifest: dict) -> list[str]:
+    """确认包里真的有应用要加载的那个 dylib。
+
+    校验和只能证明「这份 zip 是作者给的那份」，不能证明它内容对。缺了入口文件时，
+    用户会装上一个点开没反应的空插件 —— 在 CI 里拦下来比让用户去猜好。
+    """
+    entry = (manifest.get("entry") or "").strip()
+    if not entry:
+        return ["缺少 `entry` 字段（dylib 的模块名）"]
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(body)) as archive:
+            names = archive.namelist()
+            broken = archive.testzip()
+    except zipfile.BadZipFile:
+        return ["下载的文件不是有效的 zip"]
+
+    if broken:
+        return [f"zip 内文件损坏：{broken}"]
+
+    expected = f"{entry}.dylib"
+    if not any(Path(name).name == expected for name in names):
+        listing = ", ".join(sorted(Path(n).name for n in names if not n.endswith("/"))[:8])
+        return [
+            f"zip 里没有 {expected}。\n"
+            f"  包内文件：{listing or '（空）'}\n"
+            f"  插件必须导出一个名为 {expected} 的库，且 plugin.json 的 entry 要与之对应。"
+        ]
+
+    # 插件会导出 C 符号，缺了它装上也加载不了。
+    with zipfile.ZipFile(io.BytesIO(body)) as archive:
+        target = next(name for name in names if Path(name).name == expected)
+        library_bytes = archive.read(target)
+    if b"ridecpp_plugin_entry" not in library_bytes:
+        return [
+            f"{expected} 里没有导出符号 ridecpp_plugin_entry。\n"
+            f"  用 @_cdecl(\"ridecpp_plugin_entry\") 声明入口函数。"
         ]
     return []
 

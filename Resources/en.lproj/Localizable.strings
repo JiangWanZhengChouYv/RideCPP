@@ -287,3 +287,10 @@
 "pluginRuntime.error.returnedNothing" = "The plugin returned nothing.";
 "plugins.disabledAfterFailure" = "Disabled after failing to load: %@";
 "plugins.commandsCount" = "%d commands";
+"menu.plugins" = "Plugins";
+"status.pluginCommandRan" = "Ran %@";
+"status.noDocument" = "Open a file first";
+"pluginRuntime.error.notLoaded" = "That plugin is not loaded.";
+"pluginRuntime.error.unknownAction" = "The plugin asked for an unknown action: %@";
+"pluginRuntime.error.missingText" = "The plugin wanted to replace the text but sent none.";
+"plugins.menu.empty" = "No plugin commands";

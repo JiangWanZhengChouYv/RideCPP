@@ -287,3 +287,10 @@
 "pluginRuntime.error.returnedNothing" = "插件没有返回任何内容。";
 "plugins.disabledAfterFailure" = "加载失败，已自动关闭：%@";
 "plugins.commandsCount" = "%d 个命令";
+"menu.plugins" = "插件";
+"status.pluginCommandRan" = "已执行 %@";
+"status.noDocument" = "请先打开一个文件";
+"pluginRuntime.error.notLoaded" = "该插件没有加载。";
+"pluginRuntime.error.unknownAction" = "插件请求了未知操作：%@";
+"pluginRuntime.error.missingText" = "插件要替换文本却没给内容。";
+"plugins.menu.empty" = "没有插件命令";

@@ -116,6 +116,20 @@ final class PluginCenter: ObservableObject {
         }
     }
 
+    /// The live handle for a loaded plugin.
+    func loadedPlugin(id: String) -> PluginLoader.LoadedPlugin? {
+        activePlugins.first { $0.id == id }
+    }
+
+    /// Commands contributed by every loaded plugin.
+    func loadedCommands() -> [PluginCommandItem] {
+        activePlugins.flatMap { plugin in
+            plugin.descriptor.commands.map {
+                PluginCommandItem(pluginID: plugin.id, pluginName: plugin.id, command: $0)
+            }
+        }
+    }
+
     /// Feeds a fixed catalogue in, for the self-test.
     ///
     /// The alternative would be the test hitting the real index, which makes the
@@ -172,6 +186,19 @@ final class PluginCenter: ObservableObject {
         PluginScanner.ensureDirectory(directory)
         NSWorkspace.shared.activateFileViewerSelecting([directory])
     }
+}
+
+/// One menu entry contributed by a plugin.
+///
+/// A named type rather than a tuple: SwiftUI's `ForEach` could not type-check a
+/// tuple of several fields inside a `CommandMenu`, and the compiler gave up rather
+/// than reporting a problem with the code itself.
+struct PluginCommandItem: Identifiable {
+    let pluginID: String
+    let pluginName: String
+    let command: PluginABI.Command
+
+    var id: String { pluginID + "/" + command.id }
 }
 
 /// The plugins page of the settings window.
