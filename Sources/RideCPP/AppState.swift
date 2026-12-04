@@ -87,10 +87,15 @@ public final class AppState: ObservableObject {
             .map { URL(fileURLWithPath: $0) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
 
-        // Look for a newer release in the background; failures are silent. Also
-        // keeps checking while the app stays open.
+        // Background update check; also repeats while the app stays open.
         updates.checkAutomatically()
         updates.startPeriodicChecks()
+
+        // Plugins are checked off the launch path: loading a library is disk work,
+        // and a plugin that fails must not delay the window appearing.
+        DispatchQueue.main.async { [weak self] in
+            self?.checkPluginsAtLaunch()
+        }
 
         // Load the remembered symbol store, then keep learning from each document.
         DispatchQueue.global(qos: .utility).async {
@@ -356,6 +361,7 @@ public final class AppState: ObservableObject {
     /// an ObservableObject the bar observes directly, and publishing it as well
     /// would invalidate every view on each keystroke in the find field.
     public let find = FindModel()
+
 
     /// Bumped when the updater changes; see `updates`.
     @Published public private(set) var updateRevision = 0

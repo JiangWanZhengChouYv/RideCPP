@@ -47,9 +47,13 @@ public struct PluginManifest: Equatable, Sendable {
     public let capabilities: [Capability]
     /// The folder the manifest was read from.
     public let directory: URL
+    /// Module name of the compiled plugin, from the `entry` field the installer
+    /// writes. nil for a hand-made plugin folder that predates the field.
+    public let entryModuleName: String?
 
     public init(id: String, name: String, version: String, author: String,
-                summary: String, capabilities: [Capability], directory: URL) {
+                summary: String, capabilities: [Capability], directory: URL,
+                entryModuleName: String? = nil) {
         self.id = id
         self.name = name
         self.version = version
@@ -57,6 +61,7 @@ public struct PluginManifest: Equatable, Sendable {
         self.summary = summary
         self.capabilities = capabilities
         self.directory = directory
+        self.entryModuleName = entryModuleName
     }
 }
 
@@ -124,10 +129,12 @@ public extension PluginManifest {
         let summary = text("description") ?? text("summary") ?? ""
         let capabilities = (root["capabilities"] as? [String] ?? [])
             .compactMap { Capability(rawValue: $0.lowercased()) }
+        let module = text("entry")
 
         return .success(PluginManifest(id: id, name: name, version: version,
                                        author: author, summary: summary,
-                                       capabilities: capabilities, directory: directory))
+                                       capabilities: capabilities, directory: directory,
+                                       entryModuleName: module))
     }
 
     /// Whether `id` is safe to use as a persistence key.

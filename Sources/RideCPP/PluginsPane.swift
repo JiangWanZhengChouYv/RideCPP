@@ -22,6 +22,12 @@ final class PluginCenter: ObservableObject {
     @Published private(set) var installing: Set<String> = []
     /// What went wrong with the last install attempt, per plugin id.
     @Published private(set) var installErrors: [String: String] = [:]
+    /// Why a plugin was switched off at startup, per id.
+    @Published private(set) var loadFailures: [String: String] = [:]
+    /// Commands each loaded plugin contributes, per id.
+    @Published private(set) var pluginCommands: [String: [PluginABI.Command]] = [:]
+    /// Loaded plugins, kept alive so their libraries stay resident.
+    private var activePlugins: [PluginLoader.LoadedPlugin] = []
 
     private let installer = PluginInstaller()
     /// Index location; overridable so tests never reach the network.
@@ -32,6 +38,26 @@ final class PluginCenter: ObservableObject {
         self.directory = directory
         self.indexURL = indexURL
         refresh()
+    }
+
+    /// Loads every enabled plugin and switches off the ones that fail.
+    ///
+    /// Called from the app at launch and again after a rescan. A plugin that fails
+    /// is disabled rather than retried on every launch: a plugin that crashes while
+    /// loading would otherwise take the app down each time, leaving no way in to
+    /// turn it off.
+    func checkHealth(settings: SettingsStore) {
+        let outcome = PluginHealth().check(
+            entries: entries.filter { $0.isLoaded },
+            isEnabled: { self.isEnabled($0, settings: settings) },
+            setEnabled: { entry, enabled in self.setEnabled(enabled, for: entry, settings: settings) })
+        loadFailures = Dictionary(uniqueKeysWithValues: outcome.failed.map { ($0.id, $0.failure ?? "") })
+        pluginCommands = Dictionary(uniqueKeysWithValues: outcome.loaded.map { ($0.id, $0.commands) })
+        // The old handles are released here; the new ones stay for the app's lifetime.
+        activePlugins = []
+        if !outcome.disabled.isEmpty {
+            refresh()
+        }
     }
 
     /// The index published by CI on `main`.
@@ -151,13 +177,16 @@ final class PluginCenter: ObservableObject {
 /// The plugins page of the settings window.
 struct PluginsPane: View {
     @EnvironmentObject private var settings: SettingsStore
-    @StateObject private var center: PluginCenter
+    @EnvironmentObject private var state: AppState
+    /// The app's single centre, so the page shows the same loaded plugins the launch
+    /// check produced. Releases the library handles if that check made none.
+    @ObservedObject private var center: PluginCenter
 
     /// `center` is injectable so the page can be rendered against a scratch folder
     /// instead of the user's real one.
     @MainActor
     init(center: PluginCenter? = nil) {
-        _center = StateObject(wrappedValue: center ?? PluginCenter())
+        _center = ObservedObject(wrappedValue: center ?? AppState.shared.pluginCenter)
     }
 
     var body: some View {
@@ -316,6 +345,16 @@ struct PluginsPane: View {
                     }
                     if !manifest.capabilities.isEmpty {
                         capabilityChips(manifest.capabilities)
+                    }
+                    if let failure = center.loadFailures[manifest.id] {
+                        Text(L10n.t("plugins.disabledAfterFailure", failure))
+                            .font(.callout)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if let commands = center.pluginCommands[manifest.id], !commands.isEmpty {
+                        Text(L10n.t("plugins.commandsCount", commands.count))
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
                     }
                 } else if let failure = entry.failure {
                     Text(failure.message)

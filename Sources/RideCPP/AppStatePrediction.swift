@@ -287,4 +287,27 @@ public func showFind(replacing: Bool) {
         while isWord(begin - 1) { begin -= 1 }
         return NSRange(location: begin, length: end - begin)
     }
+
+    /// Centres by state object.
+    ///
+    /// A stored property cannot live in an extension, and the handle to each loaded
+    /// library has to outlive this call or the plugin would be unloaded while the
+    /// settings page is showing it.
+    nonisolated(unsafe) static var pluginCenters: [ObjectIdentifier: PluginCenter] = [:]
+
+    /// The plugin centre for this run, created on first use.
+    ///
+    /// Held on `AppState` so the handle to each loaded library lives as long as the
+    /// app does; releasing it would unload a plugin that is still in use.
+    var pluginCenter: PluginCenter {
+        if let existing = Self.pluginCenters[ObjectIdentifier(self)] { return existing }
+        let center = PluginCenter()
+        Self.pluginCenters[ObjectIdentifier(self)] = center
+        return center
+    }
+
+    /// Loads enabled plugins and switches off the ones that will not load.
+    func checkPluginsAtLaunch() {
+        pluginCenter.checkHealth(settings: settings)
+    }
 }

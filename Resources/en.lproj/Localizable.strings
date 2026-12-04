@@ -274,3 +274,16 @@
 "plugins.loading" = "Loading…";
 "plugins.market.empty" = "No plugins are published yet.";
 "plugins.market.allInstalled" = "Everything published is already installed.";
+
+/* Plugin runtime */
+"pluginRuntime.error.notJSON" = "The plugin did not return readable data.";
+"pluginRuntime.error.missingVersion" = "The plugin does not declare an ABI version.";
+"pluginRuntime.error.unsupportedVersion" = "The plugin needs ABI %d, this build understands %d.";
+"pluginRuntime.error.missingCommands" = "The plugin's command list is malformed.";
+"pluginRuntime.error.malformedCommand" = "The plugin has a bad command: %@";
+"pluginRuntime.error.libraryMissing" = "The plugin file %@ is missing.";
+"pluginRuntime.error.openFailed" = "Could not open the plugin: %@";
+"pluginRuntime.error.symbolMissing" = "The plugin does not export %@.";
+"pluginRuntime.error.returnedNothing" = "The plugin returned nothing.";
+"plugins.disabledAfterFailure" = "Disabled after failing to load: %@";
+"plugins.commandsCount" = "%d commands";

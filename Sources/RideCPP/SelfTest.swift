@@ -649,6 +649,63 @@ final class SelfTestRunner {
         return (try? data.write(to: file)) != nil
     }
 
+    /// Compiles a plugin, loads it and reads its commands.
+    ///
+    /// Compiling at check time rather than shipping a `.dylib` keeps the repository
+    /// free of opaque binaries and proves the ABI still matches this build.
+    func checkPluginRuntime() -> (ok: Bool, detail: String) {
+        let work = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ridecpp-selftest-plugin-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: work) }
+        let directory = work.appendingPathComponent("com.selftest.hello", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try """
+            { "id": "com.selftest.hello", "name": "Self Test", "version": "1.0.0", "entry": "hello" }
+            """.write(to: directory.appendingPathComponent(PluginManifest.manifestFileName),
+                      atomically: true, encoding: .utf8)
+            try """
+            import Foundation
+            @_cdecl("ridecpp_plugin_entry")
+            public func entry() -> UnsafePointer<CChar>? {
+                let text = #"{"abi":1,"commands":[{"id":"go","title":"Go"}]}"#
+                let buffer = UnsafeMutablePointer<CChar>.allocate(capacity: text.utf8.count + 1)
+                _ = text.withCString { strcpy(buffer, $0) }
+                return UnsafePointer(buffer)
+            }
+            """.write(to: directory.appendingPathComponent("main.swift"),
+                      atomically: true, encoding: .utf8)
+        } catch {
+            return (false, "could not stage the fixture: \(error.localizedDescription)")
+        }
+
+        let compile = Process()
+        compile.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+        compile.arguments = ["swiftc", "-emit-library", "-module-name", "hello",
+                             "-o", directory.appendingPathComponent("hello.dylib").path,
+                             directory.appendingPathComponent("main.swift").path]
+        compile.standardOutput = FileHandle.nullDevice
+        compile.standardError = FileHandle.nullDevice
+        do {
+            try compile.run()
+            compile.waitUntilExit()
+        } catch {
+            return (false, "could not run swiftc: \(error.localizedDescription)")
+        }
+        guard compile.terminationStatus == 0 else {
+            return (false, "the fixture plugin did not compile")
+        }
+
+        let entries = PluginScanner.scan(directory: work)
+        let outcome = PluginHealth().check(entries: entries,
+                                           isEnabled: { _ in true },
+                                           setEnabled: { _, _ in })
+        guard outcome.allHealthy, let loaded = outcome.loaded.first else {
+            return (false, "did not load: \(outcome.failed.first?.failure ?? "unknown")")
+        }
+        return (true, "commands=\(loaded.commands.map(\.id))")
+    }
+
     // MARK: - Snapshots
 
     /// Writes a PNG of the live window next to the report, so the integrated UI
