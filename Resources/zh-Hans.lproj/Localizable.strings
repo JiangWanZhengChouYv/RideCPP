@@ -294,3 +294,8 @@
 "pluginRuntime.error.unknownAction" = "插件请求了未知操作：%@";
 "pluginRuntime.error.missingText" = "插件要替换文本却没给内容。";
 "plugins.menu.empty" = "没有插件命令";
+
+/* 插件索引来源 */
+"plugins.source.release" = "来自 Release %@";
+"plugins.source.branch" = "来自仓库文件";
+"pluginIndex.error.noSource" = "无法获取插件索引：%@";

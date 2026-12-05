@@ -30,11 +30,16 @@ final class PluginCenter: ObservableObject {
     private var activePlugins: [PluginLoader.LoadedPlugin] = []
 
     private let installer = PluginInstaller()
-    /// Index location; overridable so tests never reach the network.
-    private let indexURL: URL
+    /// Index location; nil when the locator should find it on GitHub.
+    ///
+    /// Tests pass a URL so they never reach the network; the app leaves it nil and
+    /// goes through `PluginIndexLocator`.
+    private let indexURL: URL?
+    /// Where the current catalogue came from, for the status line.
+    @Published private(set) var indexSource: String?
 
     init(directory: URL = PluginScanner.defaultDirectory(),
-         indexURL: URL = PluginCenter.defaultIndexURL) {
+         indexURL: URL? = nil) {
         self.directory = directory
         self.indexURL = indexURL
         refresh()
@@ -60,9 +65,9 @@ final class PluginCenter: ObservableObject {
         }
     }
 
-    /// The index published by CI on `main`.
-    static let defaultIndexURL = URL(string:
-        "https://raw.githubusercontent.com/JiangWanZhengChouYv/RideCPP/main/plugins.json")!
+    /// Repository the marketplace lives in.
+    static let owner = "JiangWanZhengChouYv"
+    static let repository = "RideCPP"
 
     /// Fetches the catalogue.
     ///
@@ -72,31 +77,63 @@ final class PluginCenter: ObservableObject {
         guard !isLoadingIndex else { return }
         isLoadingIndex = true
         indexError = nil
-        // Same proxy handling as the installer: the index is served from GitHub too.
-        let session = URLSession(configuration: SystemProxy.sessionConfiguration())
-        session.dataTask(with: indexURL) { [weak self] data, response, error in
-            guard let self else { return }
-            func finish(entries: [PluginIndexEntry]?, error message: String?) {
+        // A caller-supplied URL short-circuits the lookup, which is how tests avoid
+        // the network entirely.
+        if let indexURL {
+            let session = URLSession(configuration: SystemProxy.sessionConfiguration())
+            session.dataTask(with: indexURL) { [weak self] data, response, error in
+                let status = (response as? HTTPURLResponse)?.statusCode
                 DispatchQueue.main.async {
-                    self.isLoadingIndex = false
-                    self.catalogue = entries ?? []
-                    self.indexError = message
+                    self?.finishLookup(data: data, status: status, error: error, source: nil)
+                }
+            }.resume()
+            return
+        }
+        PluginIndexLocator().find(owner: Self.owner, repository: Self.repository) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch result {
+                case .success(let found):
+                    self.finishLookup(data: found.data, status: 200, error: nil,
+                                      source: Self.describe(found.source))
+                case .failure(let failure):
+                    self.finishLookup(data: nil, status: nil, error: nil, source: nil,
+                                      failureMessage: failure.message)
                 }
             }
-            if let error {
-                return finish(entries: nil, error: error.localizedDescription)
+        }
+    }
+
+    private static func describe(_ source: PluginIndexLocator.Source) -> String {
+        switch source {
+        case .releaseAsset(let tag):
+            return L10n.t("plugins.source.release", tag)
+        case .branchFile:
+            return L10n.t("plugins.source.branch")
+        }
+    }
+
+    private func finishLookup(data: Data?, status: Int?, error: Error?, source: String?,
+                              failureMessage: String? = nil) {
+        // Plain closures rather than `Result<_, String>`: a `String` is not an
+        // `Error`, and wrapping one in a fake type just to satisfy the generic would
+        // hide what this actually does.
+        let apply: ([PluginIndexEntry]?, String?) -> Void = { entries, message in
+            DispatchQueue.main.async {
+                self.isLoadingIndex = false
+                self.indexSource = source
+                self.catalogue = entries ?? []
+                self.indexError = message
             }
-            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                return finish(entries: nil, error: "HTTP \(http.statusCode)")
-            }
-            guard let data else {
-                return finish(entries: nil, error: "empty response")
-            }
-            switch PluginIndex.parse(data) {
-            case .success(let entries): finish(entries: entries, error: nil)
-            case .failure(let failure): finish(entries: nil, error: failure.message)
-            }
-        }.resume()
+        }
+        if let failureMessage { return apply(nil, failureMessage) }
+        if let error { return apply(nil, error.localizedDescription) }
+        if let status, status != 200 { return apply(nil, "HTTP \(status)") }
+        guard let data else { return apply(nil, "empty response") }
+        switch PluginIndex.parse(data) {
+        case .success(let entries): apply(entries, nil)
+        case .failure(let failure): apply(nil, failure.message)
+        }
     }
 
     /// Downloads and installs one plugin, then rescans so it appears as installed.
@@ -241,6 +278,11 @@ struct PluginsPane: View {
                 HStack {
                     Text(L10n.t("plugins.section.available"))
                     Spacer()
+                    if let source = center.indexSource, !center.isLoadingIndex {
+                        Text(source)
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
                     if center.isLoadingIndex {
                         ProgressView().controlSize(.small)
                     }

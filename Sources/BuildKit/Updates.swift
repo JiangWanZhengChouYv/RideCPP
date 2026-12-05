@@ -96,8 +96,14 @@ public struct ReleaseInfo: Equatable, Sendable {
 /// call is injectable.
 public enum UpdateChecker {
 
-    /// Repository releases API endpoint (replace owner/repo at release time).
-    public static let releasesEndpoint = URL(string: "https://api.github.com/repos/JiangWanZhengChouYv/RideCPP/releases/latest")!
+    /// Repository releases API endpoint.
+    ///
+    /// The *list* rather than `/releases/latest`: other things are published as
+    /// releases too — the plugin index lives at `plugin-index` — and `/latest` means
+    /// "published most recently", not "newest version". Once the plugin index was
+    /// published, `/latest` started answering with it and every update check
+    /// concluded there was no app update.
+    public static let releasesEndpoint = URL(string: "https://api.github.com/repos/JiangWanZhengChouYv/RideCPP/releases")!
 
     public typealias Transport = (URL) async throws -> Data
 
@@ -158,12 +164,52 @@ public enum UpdateChecker {
                                       transport: Transport = defaultTransport,
                                       endpoint: URL = releasesEndpoint) async throws -> ReleaseInfo? {
         let data = try await transport(endpoint)
-        guard let release = ReleasePayload.parse(data) else { throw UpdateError.malformedResponse }
+        // A list of releases (the normal endpoint) or a single object (a test
+        // fixture, or the old `/latest` shape).
+        let payload = newestAppRelease(in: data) ?? data
+        guard let release = ReleasePayload.parse(payload) else {
+            throw UpdateError.malformedResponse
+        }
         let tagBuild = ReleasePayload.buildNumber(inTag: release.tag)
-        let build = tagBuild > 0 ? tagBuild : payloadBuildNumber(data)
+        let build = tagBuild > 0 ? tagBuild : payloadBuildNumber(payload)
         let currentString = "\(current.major).\(current.minor).\(current.patch)"
         return SemanticVersion.isNewer(latest: release.tag, build: build,
                                        than: currentString, build: current.build) ? release : nil
+    }
+
+    /// The app release with the highest version among a list of releases.
+    ///
+    /// Not simply the newest entry: the plugin index is published as its own release
+    /// and would otherwise be picked, which reports "no update" forever. Entry order
+    /// is publication order, so every app release is compared by version instead.
+    static func newestAppRelease(in data: Data) -> Data? {
+        guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return nil
+        }
+        var best: (version: SemanticVersion, payload: Data)?
+        for entry in list {
+            guard let tag = entry["tag_name"] as? String,
+                  let version = SemanticVersion(tag),
+                  // A tag that is not a version at all (plugin-index) cannot be
+                  // parsed, and is skipped by the initializer above.
+                  let encoded = try? JSONSerialization.data(withJSONObject: entry) else { continue }
+            if let current = best {
+                if isGreater(version, than: current.version) {
+                    best = (version, encoded)
+                }
+            } else {
+                best = (version, encoded)
+            }
+        }
+        return best?.payload
+    }
+
+    /// Whether one parsed version is greater than another.
+    static func isGreater(_ lhs: SemanticVersion, than rhs: SemanticVersion) -> Bool {
+        if lhs.major != rhs.major { return lhs.major > rhs.major }
+        if lhs.minor != rhs.minor { return lhs.minor > rhs.minor }
+        if lhs.patch != rhs.patch { return lhs.patch > rhs.patch }
+        return lhs.build > rhs.build
     }
 
     /// Optional explicit build number in the payload.
