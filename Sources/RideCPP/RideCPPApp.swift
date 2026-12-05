@@ -91,21 +91,12 @@ struct AppCommands: Commands {
         // Plugin commands get their own menu so it is obvious which entries come
         // from outside the app.
         //
-        // The menu is always present and only its items vary. Creating or removing
-        // a whole `CommandMenu` while SwiftUI rebuilds the main menu makes AppKit
-        // hit an assertion inside `-[NSMenu itemArray]` and abort the process.
-        CommandMenu(L10n.t("menu.plugins")) {
-            ForEach(state.pluginCommands) { item in
-                Button(item.command.title) {
-                    state.runPluginCommand(pluginID: item.pluginID, commandID: item.command.id)
-                }
-                .disabled(state.selectedDocument == nil)
-            }
-            if state.pluginCommands.isEmpty {
-                Button(L10n.t("plugins.menu.empty")) {}
-                    .disabled(true)
-            }
-        }
+        // The item *list* is fixed. Adding or removing a menu, or changing how many
+        // items it has, while SwiftUI rebuilds the main menu makes AppKit hit an
+        // assertion inside `-[NSMenu itemArray]` and abort the process — both were
+        // observed. A fixed set of slots whose titles and enabled states vary avoids
+        // that entirely: the structure never changes.
+        PluginCommandMenu()
 
         CommandMenu(L10n.codeMenuTitle) {
             Button(L10n.t("edit.toggleComment")) {

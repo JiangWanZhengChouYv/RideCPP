@@ -8,7 +8,7 @@
       "author": "RideCPP",
       "summary": "Example plugin: uppercases the document and counts characters.",
       "entry": "hello",
-      "downloadURL": "https://github.com/JiangWanZhengChouYv/RideCPP/releases/download/plugin-hello-0.1.0/hello.zip",
+      "download": "https://github.com/JiangWanZhengChouYv/RideCPP/releases/download/plugin-hello-0.1.0/hello.zip",
       "sha256": "651fa0fefb73df4c99d8c7dabc64aa4db584c585acf2a89a4bef17d866fad7ae",
       "capabilities": [
         "command"

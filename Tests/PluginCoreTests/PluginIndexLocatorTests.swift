@@ -149,6 +149,22 @@ final class PluginIndexLocatorTests: XCTestCase {
         awaitSemaphore(done)
     }
 
+    /// A release asset can answer 200 with an XML error while its CDN catches up.
+    /// Passing that through would report "the index is malformed", which is both
+    /// wrong and unactionable.
+    func testCDNErrorBodyIsReportedAsSuch() {
+        let body = Data("""
+        \u{FEFF}<?xml version="1.0" encoding="utf-8"?><Error><Code>BlobNotFound</Code>\
+        <Message>The specified blob does not exist.</Message></Error>
+        """.utf8)
+        let message = PluginIndexLocator.cdnErrorMessage(in: body)
+        XCTAssertEqual(message, "The specified blob does not exist.")
+    }
+
+    func testOrdinaryJSONIsNotMistakenForAnError() {
+        XCTAssertNil(PluginIndexLocator.cdnErrorMessage(in: index))
+    }
+
     // MARK: - URLs
 
     func testEndpointsAreBuiltFromTheRepository() {

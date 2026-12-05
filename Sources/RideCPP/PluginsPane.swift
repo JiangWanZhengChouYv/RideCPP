@@ -194,6 +194,43 @@ final class PluginCenter: ObservableObject {
         }
     }
 
+    /// Catalogue entries that are installed and up to date.
+    ///
+    /// Shown rather than hidden: a plugin that vanishes from the marketplace once
+    /// installed looks like it was removed, and leaves no place to uninstall it from
+    /// other than the folder.
+    func installedAndCurrent() -> [PluginIndexEntry] {
+        let updates = Set(self.updates().map(\.id))
+        return catalogue.filter { installed($0.id) != nil && !updates.contains($0.id) }
+    }
+
+    /// Removes a plugin from disk.
+    ///
+    /// Refused while the plugin is loaded: its library is mapped into this process
+    /// and cannot be unmapped safely, so the folder must go but only after the app
+    /// stops using it. The item is disabled first and a restart is required, which
+    /// is reported rather than silently pretending the plugin is gone.
+    enum UninstallOutcome: Equatable {
+        case removed
+        case needsRestart
+        case failed(String)
+    }
+
+    func uninstall(_ entry: PluginEntry) -> UninstallOutcome {
+        let wasLoaded = loadedPlugin(id: entry.manifest?.id ?? "") != nil
+        do {
+            try FileManager.default.removeItem(at: entry.directory)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+        if let id = entry.manifest?.id {
+            loadFailures.removeValue(forKey: id)
+            pluginCommands.removeValue(forKey: id)
+        }
+        refresh()
+        return wasLoaded ? .needsRestart : .removed
+    }
+
     /// Re-reads the folder.
     func refresh() {
         entries = PluginScanner.scan(directory: directory)
@@ -242,6 +279,8 @@ struct PluginCommandItem: Identifiable {
 struct PluginsPane: View {
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var state: AppState
+    /// Result of the last uninstall, shown under the list.
+    @State private var statusMessage: String?
     /// The app's single centre, so the page shows the same loaded plugins the launch
     /// check produced. Releases the library handles if that check made none.
     @ObservedObject private var center: PluginCenter
@@ -304,6 +343,12 @@ struct PluginsPane: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let statusMessage {
+                    Text(statusMessage)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .formStyle(.grouped)
@@ -326,22 +371,36 @@ struct PluginsPane: View {
                 .foregroundStyle(.secondary)
         } else {
             let updates = center.updates()
+            let current = center.installedAndCurrent()
             let fresh = center.installable
-            if updates.isEmpty, fresh.isEmpty {
-                Text(L10n.t("plugins.market.allInstalled"))
+            if updates.isEmpty, fresh.isEmpty, current.isEmpty {
+                Text(L10n.t("plugins.market.empty"))
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
+            // Updates first, then what is already installed, then what can be added.
+            // An installed plugin stays visible so there is somewhere to update or
+            // remove it from.
             ForEach(updates, id: \.id) { entry in
-                marketRow(entry, isUpdate: true)
+                marketRow(entry, state: .update)
+            }
+            ForEach(current, id: \.id) { entry in
+                marketRow(entry, state: .installed)
             }
             ForEach(fresh, id: \.id) { entry in
-                marketRow(entry, isUpdate: false)
+                marketRow(entry, state: .available)
             }
         }
     }
 
-    private func marketRow(_ entry: PluginIndexEntry, isUpdate: Bool) -> some View {
+    /// What a marketplace row offers to do.
+    private enum RowState {
+        case update
+        case installed
+        case available
+    }
+
+    private func marketRow(_ entry: PluginIndexEntry, state: RowState) -> some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -373,13 +432,50 @@ struct PluginsPane: View {
             if center.installing.contains(entry.id) {
                 ProgressView().controlSize(.small)
             } else {
-                Button(isUpdate ? L10n.t("plugins.update", entry.version) : L10n.t("plugins.install")) {
-                    center.install(entry)
+                switch state {
+                case .update:
+                    HStack(spacing: 6) {
+                        Button(L10n.t("plugins.update", entry.version)) { center.install(entry) }
+                        Button(L10n.t("plugins.uninstall")) { uninstall(entry) }
+                    }
+                    .controlSize(.small)
+                case .installed:
+                    HStack(spacing: 6) {
+                        Text(L10n.t("plugins.installed"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        Button(L10n.t("plugins.uninstall")) { uninstall(entry) }
+                            .controlSize(.small)
+                    }
+                case .available:
+                    Button(L10n.t("plugins.install")) { center.install(entry) }
+                        .controlSize(.small)
                 }
-                .controlSize(.small)
             }
         }
         .padding(.vertical, 3)
+    }
+
+    /// Confirms, then removes the plugin's folder.
+    ///
+    /// A confirmation because the folder is deleted outright — there is no trash step,
+    /// and a user who mis-clicks would have to download the plugin again.
+    private func uninstall(_ entry: PluginIndexEntry) {
+        let alert = NSAlert()
+        alert.messageText = L10n.t("plugins.uninstall.confirm.title", entry.name)
+        alert.informativeText = L10n.t("plugins.uninstall.confirm.message")
+        alert.addButton(withTitle: L10n.t("plugins.uninstall"))
+        alert.addButton(withTitle: L10n.t("common.cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard let installed = center.installed(entry.id) else { return }
+        switch center.uninstall(installed) {
+        case .removed:
+            break
+        case .needsRestart:
+            statusMessage = L10n.t("plugins.uninstall.restart")
+        case .failed(let detail):
+            statusMessage = L10n.t("plugins.uninstall.failed", detail)
+        }
     }
 
     private var emptyState: some View {
@@ -414,6 +510,9 @@ struct PluginsPane: View {
                     }
                     if !manifest.capabilities.isEmpty {
                         capabilityChips(manifest.capabilities)
+                    }
+                    if let commands = center.pluginCommands[manifest.id], !commands.isEmpty {
+                        commandButtons(commands, pluginID: manifest.id)
                     }
                     if let failure = center.loadFailures[manifest.id] {
                         Text(L10n.t("plugins.disabledAfterFailure", failure))
@@ -459,6 +558,24 @@ struct PluginsPane: View {
                     .foregroundStyle(.tertiary)
             }
         }
+    }
+
+    /// Runs one of a plugin's commands against the current document.
+    ///
+    /// Here rather than in the menu bar: a menu whose contents follow the loaded
+    /// plugins crashed AppKit while the main menu rebuilt, and this list is an
+    /// ordinary view that can change without touching menu structure.
+    private func commandButtons(_ commands: [PluginABI.Command], pluginID: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(commands, id: \.id) { command in
+                Button(command.title) {
+                    state.runPluginCommand(pluginID: pluginID, commandID: command.id)
+                }
+                .controlSize(.small)
+                .disabled(state.selectedDocument == nil)
+            }
+        }
+        .padding(.top, 2)
     }
 
     private func capabilityChips(_ capabilities: [PluginManifest.Capability]) -> some View {

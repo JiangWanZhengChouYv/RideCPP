@@ -110,7 +110,11 @@ def validate(manifest: dict, directory: Path) -> dict:
         "author": author,
         "summary": (manifest.get("description") or "").strip(),
         "entry": entry,
-        "downloadURL": url.strip(),
+        # The field name must match what the app's PluginIndex parser reads. It does
+        # not: this generator wrote `downloadURL` while the app read `download`, and
+        # nothing compared the two — CI validated the plugin files and the app failed
+        # to parse the result.
+        "download": url.strip(),
         "sha256": checksum,
         "capabilities": sorted(set(capabilities)),
         "homepage": (manifest.get("repository") or "").strip() or None,
