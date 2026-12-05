@@ -160,7 +160,10 @@ func wireInlineSuggestion(_ document: DocumentModel) {
 /// model that still needs pulling.
 public func refreshOllamaAvailability() {
     ollama.checkAvailability { [weak self] availability in
-        guard let self else { return }
+        guard let self, !AppState.isTerminating else { return }
+        // Result arriving during teardown: publishing it rebuilds the menu bar while
+        // AppKit is closing the app, which crashes. Nothing needs this value once the
+        // user has quit.
         self.ollamaAvailability = availability
         switch availability {
         case .ready(let model):
@@ -368,4 +371,18 @@ public func showFind(replacing: Bool) {
         textView.replaceCharacters(in: whole, with: text)
         textView.didChangeText()
     }
+
+    /// Whether the find bar is on screen.
+    ///
+    /// Mirrors `find.isVisible` so the menu bar can ask `AppState` instead of
+    /// reaching into a nested observable object; see the note on the Find menu.
+    var isFindBarVisible: Bool { find.isVisible }
+
+    /// Menu entry points for find navigation.
+    ///
+    /// Forwarded through `AppState` for the same reason as `isFindBarVisible`: the
+    /// menu must not name a nested observable object at all.
+    func findNextMatch() { find.findNext() }
+
+    func findPreviousMatch() { find.findPrevious() }
 }

@@ -7,8 +7,15 @@ import EditorWindow
 @main
 struct RideCPPApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var state = AppState.shared
-    @StateObject private var settings = SettingsStore.shared
+    /// Plain references, not `@StateObject`.
+    ///
+    /// `AppState` is already a long-lived singleton; observing it here only made the
+    /// whole scene — including `.commands` — re-evaluate on every published change.
+    /// SwiftUI rebuilding the main menu while AppKit tears the app down aborts inside
+    /// `-[NSMenu itemArray]`, which made quitting crash intermittently. Views that
+    /// need to follow state observe it themselves through the environment object.
+    private let state = AppState.shared
+    private let settings = SettingsStore.shared
 
     var body: some Scene {
         WindowGroup(L10n.appName) {
@@ -30,7 +37,21 @@ struct RideCPPApp: App {
 
 /// File / edit / build menus.
 struct AppCommands: Commands {
-    @ObservedObject var state: AppState
+    /// Deliberately *not* `@ObservedObject`.
+    ///
+    /// Observing the whole app state made SwiftUI rebuild every menu item whenever
+    /// any `@Published` value changed — a caret move, a status line, a document
+    /// switch. Rebuilding the main menu while AppKit is reading it aborts the app:
+    ///
+    ///     Combine Published.subscript.setter → ObservableObjectPublisher.send
+    ///     → GraphHost.flushTransactions → AppDelegate.makeMainMenu
+    ///     → -[NSMenu itemArray] assertion → abort
+    ///
+    /// It crashed on launch roughly one time in three. Nothing in the menus needs to
+    /// follow state: an item's action looks at `state` when clicked, and the
+    /// commands that were conditionally disabled now read their state inside the
+    /// action instead of at build time.
+    let state: AppState
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -80,12 +101,16 @@ struct AppCommands: Commands {
             Button(L10n.t("find.menu.replace")) { state.showFind(replacing: true) }
                 .keyboardShortcut("f", modifiers: [.command, .option])
                 .disabled(state.selectedDocument == nil)
-            Button(L10n.t("find.next")) { state.find.findNext() }
+            // `state.find` is a separate ObservableObject. Reading it from inside
+            // the menu made SwiftUI rebuild menu items from a subscription it does
+            // not own, which aborted the app inside `-[NSMenu itemArray]`. The
+            // visibility is mirrored onto `AppState` so the menu reads one object.
+            Button(L10n.t("find.next")) { state.findNextMatch() }
                 .keyboardShortcut("g")
-                .disabled(!state.find.isVisible)
-            Button(L10n.t("find.previous")) { state.find.findPrevious() }
+                .disabled(!state.isFindBarVisible)
+            Button(L10n.t("find.previous")) { state.findPreviousMatch() }
                 .keyboardShortcut("g", modifiers: [.command, .shift])
-                .disabled(!state.find.isVisible)
+                .disabled(!state.isFindBarVisible)
         }
 
         // Plugin commands get their own menu so it is obvious which entries come
@@ -195,6 +220,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Set before anything else: once quitting starts, background callbacks must
+        // stop publishing, or a network result landing now rebuilds the menu bar
+        // during teardown and aborts the process.
+        AppState.isTerminating = true
+        // Detach the main menu before anything else can trigger a rebuild.
+        //
+        // The crash is SwiftUI rebuilding the menu (`makeMainMenu`) while AppKit is
+        // closing the app, which asserts inside `-[NSMenu itemArray]`. Blocking every
+        // possible publisher is whack-a-mole — a network callback can always land
+        // during teardown — so the menu is removed from AppKit's control here, where
+        // a rebuild can no longer hurt.
+        // Detach every window's menu as well: AppKit validates a window's menu
+        // against the main menu during teardown, and a rebuild racing that is what
+        // triggers the assertion.
+        for window in sender.windows {
+            window.menu = nil
+        }
+        for window in NSApp.windows {
+            window.menu = nil
+        }
+        if let menu = sender.mainMenu {
+            sender.mainMenu = nil
+            menu.removeAllItems()
+        }
         // An automated self-test run must be able to exit on its own.
         if SelfTestRunner.isRunning { return .terminateNow }
         return AppState.shared.confirmQuit()

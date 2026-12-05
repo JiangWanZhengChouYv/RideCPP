@@ -299,7 +299,7 @@ public final class AppState: ObservableObject {
         return base.contains(".") ? base : base + ".cpp"
     }
 
-    private func confirmDiscardChanges(for document: DocumentModel) -> Bool {
+    func confirmDiscardChanges(for document: DocumentModel) -> Bool {
         let alert = NSAlert()
         alert.messageText = L10n.t("alert.unsaved.title", document.title)
         alert.informativeText = L10n.t("alert.unsaved.message")
@@ -321,17 +321,7 @@ public final class AppState: ObservableObject {
     static var isSelfTestRun: Bool { ProcessInfo.processInfo.environment["RIDECPP_SELFTEST"] != nil }
 
     /// Called from `applicationShouldTerminate` so quitting can cancel.
-    public func confirmQuit() -> NSApplication.TerminateReply {
-        let dirty = documents.filter(\.isDirty)
-        guard !dirty.isEmpty else { return .terminateNow }
-        for document in dirty {
-            selectedDocumentID = document.id
-            if !confirmDiscardChanges(for: document) {
-                return .terminateCancel
-            }
-        }
-        return .terminateNow
-    }
+
 
     // MARK: - Updates
 
