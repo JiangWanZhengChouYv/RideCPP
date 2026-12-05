@@ -32,8 +32,20 @@ jobs:
           # 需要在 push 到 main 时提交重新生成的索引。
           fetch-depth: 0
 
+      # Pull requests: only the plugin files. A submission that adds a plugin
+      # legitimately has an out-of-date index, because CI regenerates it after the
+      # merge — requiring freshness here would fail every correct pull request.
+      #
+      # Pushes to main: the committed index must match, which is what catches a
+      # hand-edited index after the fact.
       - name: 校验 plugin.json
-        run: python3 scripts/build-plugin-index.py --check
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python3 scripts/build-plugin-index.py --check
+          else
+            python3 scripts/build-plugin-index.py --verify-index
+          fi
 
       - name: 校验下载地址可达且校验和匹配
         # 只对本次 PR 改动过的插件做网络检查，避免每次全量下载。
@@ -46,6 +58,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
+          # checkout only fetches the merge commit, so the base ref has to be
+          # fetched explicitly or the diff below is against nothing.
+          git fetch --no-tags origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
           if git diff --quiet "origin/${{ github.base_ref }}" -- plugins.json; then
             exit 0
           fi
