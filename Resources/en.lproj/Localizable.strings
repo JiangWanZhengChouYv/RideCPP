@@ -244,7 +244,7 @@
 "plugins.section.installed" = "Installed Plugins";
 "plugins.openFolder" = "Open Plugins Folder";
 "plugins.rescan" = "Rescan";
-"plugins.runtimeNotice" = "The list and its switches work. The runtime that would run plugins is not implemented yet, so a plugin does nothing for now.";
+"plugins.runtimeNotice" = "Plugins run commands against the current document. They run inside this app, so do not install one from a source you do not trust.";
 "plugins.empty.title" = "No plugins installed";
 "plugins.empty.detail" = "Put a folder in the plugins directory with a plugin.json inside it, then press Rescan.";
 "plugin.capability.command" = "commands";

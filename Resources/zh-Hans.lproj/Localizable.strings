@@ -244,7 +244,7 @@
 "plugins.section.installed" = "已安装的插件";
 "plugins.openFolder" = "打开插件文件夹";
 "plugins.rescan" = "重新扫描";
-"plugins.runtimeNotice" = "列表和开关可用。真正运行插件的运行时尚未实现，所以插件目前不会产生任何效果。";
+"plugins.runtimeNotice" = "插件在自己的命令运行时会读取当前文档。插件跑在应用进程内，来源不明的插件不要安装。";
 "plugins.empty.title" = "还没有安装插件";
 "plugins.empty.detail" = "在插件文件夹里放一个子目录，里面写 plugin.json，然后点「重新扫描」。";
 "plugin.capability.command" = "命令";
