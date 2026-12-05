@@ -19,3 +19,4 @@ RideCPP.xcodeproj/
 build-release/
 dist/
 .workbuddy/
+__pycache__/
