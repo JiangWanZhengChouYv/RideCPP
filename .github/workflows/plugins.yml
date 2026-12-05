@@ -32,20 +32,14 @@ jobs:
           # 需要在 push 到 main 时提交重新生成的索引。
           fetch-depth: 0
 
-      # Pull requests: only the plugin files. A submission that adds a plugin
-      # legitimately has an out-of-date index, because CI regenerates it after the
-      # merge — requiring freshness here would fail every correct pull request.
+      # Only the plugin files are validated here, on both pull requests and main.
       #
-      # Pushes to main: the committed index must match, which is what catches a
-      # hand-edited index after the fact.
+      # Freshness of `plugins.json` cannot be checked at this point: after a merge it
+      # is *expected* to be stale, because regenerating it is this job's own next
+      # step. Requiring it to match here was a deadlock — the run that would fix the
+      # index was the same run that refused to start.
       - name: 校验 plugin.json
-        run: |
-          set -euo pipefail
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            python3 scripts/build-plugin-index.py --check
-          else
-            python3 scripts/build-plugin-index.py --verify-index
-          fi
+        run: python3 scripts/build-plugin-index.py --check
 
       - name: 校验下载地址可达且校验和匹配
         # 只对本次 PR 改动过的插件做网络检查，避免每次全量下载。
@@ -84,6 +78,15 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed.outputs.any == 'true'
         run: |
           set -euo pipefail
+          # A hand-edited index is caught here rather than before: if the plugin
+          # files did not change in this commit but the regenerated index did, the
+          # difference can only have come from someone editing it by hand.
+          if git diff --quiet HEAD~1 -- plugins/ ; then
+            echo "::error::plugins.json 与 plugins/ 不一致，且本次没有改动 plugins/。"
+            echo "plugins.json 由 CI 生成，请不要手工修改。"
+            git diff -- plugins.json
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add plugins.json
