@@ -33,8 +33,10 @@ extension AppState {
         // keystroke, so a half-written line lights up the moment it becomes
         // incomplete — red marks flickering on and off under the caret while the
         // user is still typing is noise, not information.
-        rememberComputed(inline, for: document)
-        scheduleDiagnosticDisplay(inline, for: document)
+        AppState.unlessTerminating {
+            rememberComputed(inline, for: document)
+            scheduleDiagnosticDisplay(inline, for: document)
+        }
     }
 
     /// Drops the marks on a document and any display still queued for it.
@@ -91,4 +93,50 @@ extension AppState {
 
     /// Debounced inlay-label refresh, shared by every document.
     nonisolated(unsafe) static var pendingInlayRefresh: DispatchWorkItem?
+}
+
+/// Shutdown coordination.
+///
+/// Kept out of `AppState.swift` only because that file is at its length budget; the
+/// values belong to the same object.
+extension AppState {
+    /// True from the moment the user quits until the process exits.
+    ///
+    /// Background work keeps finishing during teardown — an Ollama availability check
+    /// can return at any moment — and publishing its result made SwiftUI rebuild the
+    /// main menu while AppKit was dismantling the app, aborting inside
+    /// `-[NSMenu itemArray]`. That is why quitting killed the process
+    /// intermittently: it depended on whether a callback happened to land during
+    /// teardown.
+    nonisolated(unsafe) public static var isTerminating = false
+
+    /// Runs `body` only when the app is not on its way out.
+    static func unlessTerminating(_ body: () -> Void) {
+        guard !isTerminating else { return }
+        body()
+    }
+}
+
+extension AppState {
+    public func confirmQuit() -> NSApplication.TerminateReply {
+        AppState.isTerminating = true
+        let dirty = documents.filter(\.isDirty)
+        guard !dirty.isEmpty else { return .terminateNow }
+        for document in dirty {
+            // Selecting the tab is skipped on purpose. Publishing a change here
+            // makes SwiftUI rebuild the main menu while AppKit is tearing the app
+            // down, which aborts inside `-[NSMenu itemArray]`:
+            //
+            //     Published.setter → ObservableObjectPublisher.send
+            //     → GraphHost.flushTransactions → AppDelegate.makeMainMenu → abort
+            //
+            // It killed the process three times in a row on the first quit that had
+            // an unsaved document. The dialog names the file itself, so bringing the
+            // tab forward is not needed to make it clear which document is meant.
+            if !confirmDiscardChanges(for: document) {
+                return .terminateCancel
+            }
+        }
+        return .terminateNow
+    }
 }
