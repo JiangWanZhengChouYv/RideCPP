@@ -147,8 +147,30 @@ public final class PluginIndexLocator {
             guard http.statusCode == 200, let data, !data.isEmpty else {
                 return completion(.failure(LookupError("\(url.lastPathComponent): HTTP \(http.statusCode)")))
             }
+            // A release asset can answer 200 with an XML error body while its CDN is
+            // still catching up (BlobNotFound). Passing that on as "the index is
+            // malformed" hides the real cause, so it is recognised here.
+            if let head = String(data: data.prefix(64), encoding: .utf8),
+               head.contains("<?xml"), let message = Self.cdnErrorMessage(in: data) {
+                return completion(.failure(LookupError("\(url.lastPathComponent): \(message)")))
+            }
             completion(.success(Found(data: data, source: source, origin: url)))
         }.resume()
+    }
+
+    /// The message inside a CDN error body, when the body is one.
+    ///
+    /// Only the `<Message>` text is taken, so the user sees "The specified blob does
+    /// not exist" rather than a page of XML.
+    static func cdnErrorMessage(in data: Data) -> String? {
+        guard let text = String(data: data, encoding: .utf8) else { return nil }
+        let parts = text.components(separatedBy: "<Message>")
+        guard parts.count > 1,
+              let message = parts[1].components(separatedBy: "</Message>").first else {
+            return nil
+        }
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     private func describe(_ error: Error) -> String {

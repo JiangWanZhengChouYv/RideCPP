@@ -620,6 +620,10 @@ final class SelfTestRunner {
         "author":"Example","description":"Extra formatting styles.","capabilities":["command","formatter"]}
         """)
         write("broken", "{ not json")
+        write("installed", """
+        {"id":"com.example.installed","name":"Already Installed","version":"1.0.0",
+         "author":"Example","entry":"installed","capabilities":["command"]}
+        """)
 
         let settings = SettingsStore(defaults: UserDefaults(suiteName: "ridecpp-selftest-plugins")!)
         settings.disabledPluginIDs = ["com.example.format-plus"]
@@ -627,14 +631,29 @@ final class SelfTestRunner {
         // not depend on the network or on what happens to be published today.
         let center = PluginCenter(directory: scratch,
                                   indexURL: URL(string: "https://invalid.example/plugins.json")!)
-        let catalogueEntry = PluginIndexEntry(
+        // Three states in one shot: updatable, installed and current, and available.
+        let updatable = PluginIndexEntry(
             id: "com.example.market", name: "Market Demo", version: "2.0.0",
-            author: "Example", summary: "Shown in the Available section.",
+            author: "Example", summary: "Newer than the installed copy.",
             entry: "market",
             downloadURL: URL(string: "https://example.com/market.zip")!,
             sha256: String(repeating: "a", count: 64),
             capabilities: [.theme], homepage: nil)
-        center.applyCatalogueForTesting([catalogueEntry])
+        let installedIsCurrent = PluginIndexEntry(
+            id: "com.example.installed", name: "Already Installed", version: "1.0.0",
+            author: "Example", summary: "Must still be listed after install.",
+            entry: "installed",
+            downloadURL: URL(string: "https://example.com/installed.zip")!,
+            sha256: String(repeating: "b", count: 64),
+            capabilities: [.command], homepage: nil)
+        let fresh = PluginIndexEntry(
+            id: "com.example.fresh", name: "Not Installed Yet", version: "0.1.0",
+            author: "Example", summary: "Offered for install.",
+            entry: "fresh",
+            downloadURL: URL(string: "https://example.com/fresh.zip")!,
+            sha256: String(repeating: "c", count: 64),
+            capabilities: [.command], homepage: nil)
+        center.applyCatalogueForTesting([updatable, installedIsCurrent, fresh])
 
         let view = NSHostingView(rootView: PluginsPane(center: center)
             .environmentObject(settings))

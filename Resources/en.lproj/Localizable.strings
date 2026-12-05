@@ -257,7 +257,7 @@
 "plugin.error.invalidIdentifier" = "Plugin id \"%@\" is not valid (lowercase letters, digits, . - _ only)";
 
 /* Plugin market */
-"plugins.section.available" = "Available";
+"plugins.section.available" = "Marketplace";
 "plugins.install" = "Install";
 "plugins.update" = "Update to %@";
 "plugins.installed" = "Installed";
@@ -299,3 +299,10 @@
 "plugins.source.release" = "from release %@";
 "plugins.source.branch" = "from the repository";
 "pluginIndex.error.noSource" = "Could not reach the plugin index: %@";
+"plugins.uninstall" = "Uninstall";
+"plugins.uninstall.confirm.title" = "Uninstall %@?";
+"plugins.uninstall.confirm.message" = "The plugin's folder will be deleted. You can install it again from this list.";
+"plugins.uninstall.restart" = "Removed. Restart RideCPP to finish unloading it.";
+"plugins.uninstall.failed" = "Could not remove the plugin: %@";
+"common.cancel" = "Cancel";
+"plugins.menu.openSettings" = "Manage Plugins…";

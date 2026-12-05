@@ -257,7 +257,7 @@
 "plugin.error.invalidIdentifier" = "插件 id「%@」不合法（只能用小写字母、数字和 . - _）";
 
 /* 插件市场 */
-"plugins.section.available" = "可安装";
+"plugins.section.available" = "插件市场";
 "plugins.install" = "安装";
 "plugins.update" = "更新到 %@";
 "plugins.installed" = "已安装";
@@ -299,3 +299,10 @@
 "plugins.source.release" = "来自 Release %@";
 "plugins.source.branch" = "来自仓库文件";
 "pluginIndex.error.noSource" = "无法获取插件索引：%@";
+"plugins.uninstall" = "卸载";
+"plugins.uninstall.confirm.title" = "卸载「%@」？";
+"plugins.uninstall.confirm.message" = "插件所在的文件夹会被删除。之后可以从这个列表重新安装。";
+"plugins.uninstall.restart" = "已移除。重启 RideCPP 后完全卸载。";
+"plugins.uninstall.failed" = "无法删除插件：%@";
+"common.cancel" = "取消";
+"plugins.menu.openSettings" = "管理插件…";
