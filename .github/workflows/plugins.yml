@@ -1,19 +1,27 @@
-# 插件注册表：校验 PR，并在 main 上重新生成索引。
+# 插件注册表：校验 PR，并在 main 上兜底重新生成索引。
 #
-# plugins.json 只由这里生成。人工改动会被 `--check` 判为过期，所以绕不过审查。
+# `plugins.json` 由脚本从 `plugins/` 生成。作者提交 PR 时**要一起提交生成后的索引**，
+# 所以 PR 上就能验证「索引与插件文件一致」——这同时挡住了手改索引。
+#
+# 为什么不「CI 合并后再生成」：那样 PR 上台的索引永远过期，要么检查失效，要么
+# 每次正确提交都失败（这两种都试过）。
 name: Plugins
 
 on:
   pull_request:
     paths:
       - "plugins/**"
+      - "plugins.json"
       - "scripts/build-plugin-index.py"
+      - "scripts/verify-plugin-downloads.py"
       - ".github/workflows/plugins.yml"
   push:
     branches: [main]
     paths:
       - "plugins/**"
+      - "plugins.json"
       - "scripts/build-plugin-index.py"
+      - "scripts/verify-plugin-downloads.py"
       - ".github/workflows/plugins.yml"
   workflow_dispatch:
 
@@ -24,69 +32,61 @@ jobs:
   validate:
     name: 校验插件注册
     runs-on: macos-15
-    outputs:
-      changed: ${{ steps.changed.outputs.any }}
     steps:
       - uses: actions/checkout@v4
         with:
-          # 需要在 push 到 main 时提交重新生成的索引。
           fetch-depth: 0
 
-      # Only the plugin files are validated here, on both pull requests and main.
-      #
-      # Freshness of `plugins.json` cannot be checked at this point: after a merge it
-      # is *expected* to be stale, because regenerating it is this job's own next
-      # step. Requiring it to match here was a deadlock — the run that would fix the
-      # index was the same run that refused to start.
+      # Checks the plugin files first, so a malformed manifest gets its own clear
+      # message instead of a confusing "index does not match" further down.
       - name: 校验 plugin.json
         run: python3 scripts/build-plugin-index.py --check
 
+      # Then that the committed index is exactly what those files generate. This is
+      # the check that makes a hand-edited index fail: the generated form would
+      # differ from it.
+      - name: 校验 plugins.json 与插件文件一致
+        run: |
+          set -euo pipefail
+          if ! python3 scripts/build-plugin-index.py --verify-index; then
+            echo "::error::plugins.json 与 plugins/ 不一致。"
+            echo "在本地跑 python3 scripts/build-plugin-index.py --write 后一并提交。"
+            echo "不要手工编辑 plugins.json。"
+            exit 1
+          fi
+
       - name: 校验下载地址可达且校验和匹配
-        # 只对本次 PR 改动过的插件做网络检查，避免每次全量下载。
+        # Only the plugins this pull request touched: downloading every archive on
+        # every run would be slow and would make an unrelated upstream outage fail
+        # the check.
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python3 scripts/verify-plugin-downloads.py --changed-since "$BASE_SHA"
-
-      - name: 检查索引是否被手工改动
-        if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
-          # checkout only fetches the merge commit, so the base ref has to be
-          # fetched explicitly or the diff below is against nothing.
-          git fetch --no-tags origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
-          if git diff --quiet "origin/${{ github.base_ref }}" -- plugins.json; then
-            exit 0
-          fi
-          echo "::error::plugins.json 是 CI 生成的，请不要手工修改。"
-          echo "改动 plugins/ 下的 plugin.json 即可，合并后索引会自动更新。"
-          exit 1
+          git fetch --no-tags origin "$BASE_SHA"
+          python3 scripts/verify-plugin-downloads.py --changed-since "$BASE_SHA"
 
-      - name: 标记是否需要重新生成
-        id: changed
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  regenerate:
+    name: 重建索引
+    # A safety net, not the normal path: if a merge produced an index that differs
+    # from the plugin files (a bad squash, a direct push), this puts it right instead
+    # of leaving the marketplace inconsistent until someone notices.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 重新生成并提交（仅在确实不同时）
         run: |
           set -euo pipefail
           python3 scripts/build-plugin-index.py --write
           if git diff --quiet -- plugins.json; then
-            echo "any=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "any=true" >> "$GITHUB_OUTPUT"
+            echo "索引已是最新。"
+            exit 0
           fi
-
-      - name: 提交更新后的索引
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed.outputs.any == 'true'
-        run: |
-          set -euo pipefail
-          # A hand-edited index is caught here rather than before: if the plugin
-          # files did not change in this commit but the regenerated index did, the
-          # difference can only have come from someone editing it by hand.
-          if git diff --quiet HEAD~1 -- plugins/ ; then
-            echo "::error::plugins.json 与 plugins/ 不一致，且本次没有改动 plugins/。"
-            echo "plugins.json 由 CI 生成，请不要手工修改。"
-            git diff -- plugins.json
-            exit 1
-          fi
+          echo "::warning::索引与插件文件不一致，已自动重建。"
+          git diff --stat -- plugins.json
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add plugins.json
