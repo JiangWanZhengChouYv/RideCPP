@@ -294,3 +294,8 @@
 "pluginRuntime.error.unknownAction" = "The plugin asked for an unknown action: %@";
 "pluginRuntime.error.missingText" = "The plugin wanted to replace the text but sent none.";
 "plugins.menu.empty" = "No plugin commands";
+
+/* Plugin index source */
+"plugins.source.release" = "from release %@";
+"plugins.source.branch" = "from the repository";
+"pluginIndex.error.noSource" = "Could not reach the plugin index: %@";

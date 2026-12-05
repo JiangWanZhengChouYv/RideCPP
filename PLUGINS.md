@@ -122,7 +122,12 @@ cp upper.dylib plugin.json ~/Library/Application\ Support/RideCPP/Plugins/com.ex
 | `selectionLength` | 选中长度，`0` 表示没有选区 |
 | `fileName` | 文件名，不含路径 |
 
-**你只能拿到这些。** 没有窗口、没有文件系统、没有进程 —— 这是刻意的限制。
+**主程序只会给你这些。**
+
+但这**不是沙箱** —— 插件跑在 RideCPP 进程内，是普通的 Swift 代码，技术上可以用
+`FileManager`、`URLSession`、`Process`。下面「插件里写什么能用」列的不是被禁止的
+操作，而是**不该做的**操作：做了不会报错，但审查时会被拒，而且用户安装时默认你
+是安全的。
 
 ### 你要返回的
 
@@ -162,7 +167,12 @@ let buffer = UnsafeMutablePointer<CChar>.allocate(capacity: n)
 | `exit()` | 会直接杀掉 IDE |
 | 长时间循环 | 跑在主线程上，卡住整个界面 |
 
+**这些技术上都能做到 —— 没有沙箱拦你。** 违反会被审查拒绝，已合并的会被移除。
+
 要联网或读文件的插件，请在 PR 里说明理由 —— 可能被接受，但需要单独审查。
+
+> 从市场以外装来的插件（手动放进 `Plugins/` 目录）**没有经过任何审查**。
+> 它和你自己的程序有完全相同的权限，只装你信任的来源。
 
 ---
 
