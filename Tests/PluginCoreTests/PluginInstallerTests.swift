@@ -91,5 +91,34 @@ final class PluginInstallerTests: XCTestCase {
         XCTAssertEqual(manifest.id, "com.example.thing")
         XCTAssertEqual(manifest.version, "1.4.2")
         XCTAssertEqual(manifest.capabilities, [.command])
+        // The module name, not the archive's file name. Deriving it from
+        // `thing.zip` produced `thing.zip.dylib`, which never exists, and no test
+        // checked this field — so an installed plugin failed to load with a message
+        // about a file nobody had asked for.
+        XCTAssertEqual(manifest.entryModuleName, "thing")
+    }
+
+    /// The manifest's entry must name a file that the installer actually placed.
+    func testInstalledEntryMatchesTheLibraryOnDisk() throws {
+        let entry = PluginIndexEntry(
+            id: "com.example.match", name: "Match", version: "1.0.0", author: "Example",
+            summary: "", entry: "library",
+            downloadURL: URL(string: "https://example.com/archive-with-different-name.zip")!,
+            sha256: String(repeating: "c", count: 64),
+            capabilities: [], homepage: nil)
+        let directory = root.appendingPathComponent("com.example.match", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // The library the installer would have unpacked.
+        try Data("library".utf8).write(to: directory.appendingPathComponent("library.dylib"))
+        try PluginInstaller.writeInstalledManifest(entry, into: directory)
+
+        guard case .success(let manifest) = PluginManifest.load(from: directory),
+              let module = manifest.entryModuleName else {
+            return XCTFail("the written manifest must name an entry module")
+        }
+        let expected = directory.appendingPathComponent("\(module).dylib")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: expected.path),
+                      "\(module).dylib must be the file that was installed")
+        XCTAssertEqual(module, "library", "the archive name must not leak into the entry")
     }
 }

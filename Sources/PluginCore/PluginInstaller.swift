@@ -161,7 +161,10 @@ public final class PluginInstaller {
             "version": entry.version,
             "author": entry.author,
             "description": entry.summary,
-            "entry": entry.downloadURL.lastPathComponent,
+            // The module name from the index, not the archive's file name: the
+            // library is loaded as `<entry>.dylib`, and deriving it from
+            // `hello.zip` produced `hello.zip.dylib`, which never exists.
+            "entry": entry.entry,
             "capabilities": entry.capabilities.map(\.rawValue)
         ]
         if let homepage = entry.homepage { manifest["homepage"] = homepage.absoluteString }
