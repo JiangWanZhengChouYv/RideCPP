@@ -498,3 +498,29 @@ public final class OllamaClient {
         case badResponse
     }
 }
+
+// MARK: - Choosing a model
+
+/// Whether a model is FIM-trained and therefore usable for inline continuations.
+///
+/// Chat models complete `for` as a sentence rather than continuing the code, so this is
+/// what separates a suggestion that works from one that is nonsense.
+public func isCoderModel(_ name: String) -> Bool {
+    let lower = name.lowercased()
+    return lower.contains("coder") || lower.contains("code")
+}
+
+/// Orders models with the ones that work for inline completion first.
+///
+/// Every installed model is offered — hiding the rest made the picker look broken when
+/// nothing coder-shaped was installed, with no hint about what to download — but the
+/// working ones sort to the top, because that is what a user reads before choosing.
+public func sortedForInlineUse(_ models: [String]) -> [String] {
+    models.sorted { lhs, rhs in
+        let left = isCoderModel(lhs)
+        let right = isCoderModel(rhs)
+        if left != right { return left }
+        return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
+    }
+}
+
