@@ -326,3 +326,5 @@
 "plugins.reload.failed" = "重载失败。";
 "plugins.notLoaded" = "未加载 —— 按「重载」后生效。";
 "settings.prediction.notCoder" = "这不是 coder 模型。对话模型通常无法续写代码，建议可能为空或毫不相关。推荐用 qwen2.5-coder。";
+"plugins.market.title" = "插件市场";
+"plugins.market.open" = "浏览插件市场…";

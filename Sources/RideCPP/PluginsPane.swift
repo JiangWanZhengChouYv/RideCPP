@@ -426,20 +426,14 @@ struct PluginsPane: View {
                     .textSelection(.enabled)
             }
 
+            // Browsing the catalogue moved to its own window: this page is about what
+            // is installed, and mixing a scrolling marketplace into it made both harder
+            // to read.
             Section {
-                catalogueBody
-            } header: {
-                HStack {
-                    Text(L10n.t("plugins.section.available"))
-                    Spacer()
-                    if let source = center.indexSource, !center.isLoadingIndex {
-                        Text(source)
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                    }
-                    if center.isLoadingIndex {
-                        ProgressView().controlSize(.small)
-                    }
+                Button {
+                    PluginMarketView.show(center: center, settings: settings, state: state)
+                } label: {
+                    Label(L10n.t("plugins.market.open"), systemImage: "square.grid.2x2")
                 }
             }
 
@@ -473,110 +467,6 @@ struct PluginsPane: View {
         }
     }
 
-    @ViewBuilder
-    private var catalogueBody: some View {
-        if let message = center.indexError {
-            Text(L10n.t("plugins.market.unavailable", message))
-                .font(.callout)
-                .foregroundStyle(.red)
-                .fixedSize(horizontal: false, vertical: true)
-        } else if center.catalogue.isEmpty {
-            Text(center.isLoadingIndex ? L10n.t("plugins.loading") : L10n.t("plugins.market.empty"))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        } else {
-            let updates = center.updates()
-            let current = center.installedAndCurrent()
-            let fresh = center.installable
-            if updates.isEmpty, fresh.isEmpty, current.isEmpty {
-                Text(L10n.t("plugins.market.empty"))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            // Updates first, then what is already installed, then what can be added.
-            // An installed plugin stays visible so there is somewhere to update or
-            // remove it from.
-            ForEach(updates, id: \.id) { entry in
-                marketRow(entry, state: .update)
-            }
-            ForEach(current, id: \.id) { entry in
-                marketRow(entry, state: .installed)
-            }
-            ForEach(fresh, id: \.id) { entry in
-                marketRow(entry, state: .available)
-            }
-        }
-    }
-
-    /// What a marketplace row offers to do.
-    private enum RowState {
-        case update
-        case installed
-        case available
-    }
-
-    private func marketRow(_ entry: PluginIndexEntry, state: RowState) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(entry.name).font(.system(size: 13, weight: .medium))
-                    Text(entry.version)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                    if !entry.author.isEmpty {
-                        Text(entry.author)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-                if !entry.summary.isEmpty {
-                    Text(entry.summary)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let failure = center.installErrors[entry.id] {
-                    Text(failure)
-                        .font(.callout)
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 8)
-            if center.installing.contains(entry.id) {
-                ProgressView().controlSize(.small)
-            } else {
-                switch state {
-                case .update:
-                    HStack(spacing: 6) {
-                        Button(L10n.t("plugins.update", entry.version)) { center.install(entry, settings: settings) }
-                        Button(L10n.t("plugins.uninstall")) { uninstall(entry) }
-                    }
-                    .controlSize(.small)
-                case .installed:
-                    HStack(spacing: 6) {
-                        Text(L10n.t("plugins.installed"))
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                        // Reload only makes sense for a plugin that is switched on; a
-                        // disabled one has no handle to refresh, and offering the
-                        // button implied it did.
-                        Button(L10n.t("plugins.reload")) { reload(entry) }
-                            .controlSize(.small)
-                            .disabled(!isEnabled(entry.id))
-                        Button(L10n.t("plugins.uninstall")) { uninstall(entry) }
-                            .controlSize(.small)
-                    }
-                case .available:
-                    Button(L10n.t("plugins.install")) { center.install(entry, settings: settings) }
-                        .controlSize(.small)
-                }
-            }
-        }
-        .padding(.vertical, 3)
-    }
-
     /// Whether the installed copy of `id` is switched on.
     ///
     /// A plugin with no folder or no handle is not enabled: there is nothing loaded to
@@ -587,10 +477,14 @@ struct PluginsPane: View {
     }
 
     /// Reloads a plugin so a rebuilt dylib takes effect immediately.
-    private func reload(_ entry: PluginIndexEntry) {
-        let ok = center.reload(pluginID: entry.id)
+    /// Reloads a plugin from disk.
+    ///
+    /// Takes an id rather than a catalogue entry: root reloads happen from the installed
+    /// list, where the plugin's identity comes from its own manifest.
+    private func reload(_ id: String, displayName: String) {
+        let ok = center.reload(pluginID: id)
         statusMessage = ok
-            ? L10n.t("plugins.reload.done", entry.name)
+            ? L10n.t("plugins.reload.done", displayName)
             : L10n.t("plugins.reload.failed")
     }
 
@@ -598,6 +492,28 @@ struct PluginsPane: View {
     ///
     /// A confirmation because the folder is deleted outright — there is no trash step,
     /// and a user who mis-clicks would have to download the plugin again.
+    /// Confirms, then removes an installed plugin's folder.
+    ///
+    /// Takes the on-disk entry rather than a catalogue entry: the installed list knows
+    /// the plugin, not which version the marketplace is offering.
+    private func uninstallInstalled(_ entry: PluginEntry) {
+        guard let manifest = entry.manifest else { return }
+        let alert = NSAlert()
+        alert.messageText = L10n.t("plugins.uninstall.confirm.title", manifest.name)
+        alert.informativeText = L10n.t("plugins.uninstall.confirm.message")
+        alert.addButton(withTitle: L10n.t("plugins.uninstall"))
+        alert.addButton(withTitle: L10n.t("common.cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        switch center.uninstall(entry) {
+        case .removed:
+            statusMessage = nil
+        case .needsRestart:
+            statusMessage = L10n.t("plugins.uninstall.restart")
+        case .failed(let detail):
+            statusMessage = L10n.t("plugins.uninstall.failed", detail)
+        }
+    }
+
     private func uninstall(_ entry: PluginIndexEntry) {
         let alert = NSAlert()
         alert.messageText = L10n.t("plugins.uninstall.confirm.title", entry.name)
@@ -682,10 +598,20 @@ struct PluginsPane: View {
             }
             Spacer(minLength: 8)
             if entry.isLoaded {
-                Toggle("", isOn: enabledBinding(for: entry))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
+                // Every action for an installed plugin lives here: its switch, reloading
+                // a rebuilt library, and removing it. Keeping them together is what makes
+                // this the one place where a plugin's state is managed.
+                HStack(spacing: 6) {
+                    Button(L10n.t("plugins.reload")) { if let m = entry.manifest { reload(m.id, displayName: m.name) } }
+                        .controlSize(.small)
+                        .disabled(!center.isEnabled(entry, settings: settings))
+                    Button(L10n.t("plugins.uninstall")) { uninstallInstalled(entry) }
+                        .controlSize(.small)
+                    Toggle("", isOn: enabledBinding(for: entry))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
             }
         }
         .padding(.vertical, 3)

@@ -688,6 +688,60 @@ final class SelfTestRunner {
         return (try? data.write(to: file)) != nil
     }
 
+    /// Renders the marketplace window against a fixed catalogue.
+    ///
+    /// The marketplace moved out of the settings page, so this is the only place it gets
+    /// looked at without a user opening it.
+    @MainActor
+    func snapshotMarketplace() -> Bool {
+        let scratch = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ridecpp-selftest-market-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        try? FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        let installed = scratch.appendingPathComponent("com.example.installed", isDirectory: true)
+        try? FileManager.default.createDirectory(at: installed, withIntermediateDirectories: true)
+        try? #"{"id":"com.example.installed","name":"Already Installed","version":"1.0.0","entry":"x"}"#
+            .write(to: installed.appendingPathComponent(PluginManifest.manifestFileName),
+                   atomically: true, encoding: .utf8)
+
+        let settings = SettingsStore(defaults: UserDefaults(suiteName: "ridecpp-selftest-market")!)
+        let center = PluginCenter(directory: scratch,
+                                  indexURL: URL(string: "https://invalid.example/plugins.json")!)
+        let available = PluginIndexEntry(
+            id: "com.example.fresh", name: "Not Installed Yet", version: "0.1.0",
+            author: "Example", summary: "Offered for install.", entry: "fresh",
+            downloadURL: URL(string: "https://example.com/fresh.zip")!,
+            sha256: String(repeating: "c", count: 64), capabilities: [.command], homepage: nil)
+        let updatable = PluginIndexEntry(
+            id: "com.example.installed", name: "Already Installed", version: "2.0.0",
+            author: "Example", summary: "A newer version is published.", entry: "x",
+            downloadURL: URL(string: "https://example.com/x.zip")!,
+            sha256: String(repeating: "d", count: 64), capabilities: [.command], homepage: nil)
+        center.applyCatalogueForTesting([updatable, available])
+
+        let view = NSHostingView(rootView: PluginMarketView(center: center)
+            .environmentObject(settings))
+        view.frame = NSRect(x: 0, y: 0, width: 600, height: 460)
+        // A real window: a `ScrollView` draws nothing when it has no window, which
+        // rendered this snapshot blank. The settings page uses a `Form` and does not hit
+        // that, which is why only this one needed the window.
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.contentView = view
+        window.makeKeyAndOrderFront(nil)
+        view.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        view.displayIfNeeded()
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let data = rep.representation(using: .png, properties: [:]) else { return false }
+        let file = URL(fileURLWithPath: reportPath).deletingLastPathComponent()
+            .appendingPathComponent("ridecpp-market.png")
+        let wrote = (try? data.write(to: file)) != nil
+        window.orderOut(nil)
+        return wrote
+    }
+
     /// The launch path must keep the plugin handle, not just its description.
     ///
     /// `checkHealth` used to record what loaded and drop the live handle, so plugins

@@ -461,6 +461,7 @@ extension SelfTestRunner {
         // The plugins page: an installed plugin, a broken folder and a disabled
         // switch all have to render, which is most of what the page has to do.
         record("plugins-pane-renders", snapshotPluginsPane(), "snapshot=ridecpp-plugins.png")
+        record("marketplace-window-renders", snapshotMarketplace(), "snapshot=ridecpp-market.png")
 
         // The runtime: a real dylib is compiled, loaded and asked for its commands.
         let runtime = checkPluginRuntime()

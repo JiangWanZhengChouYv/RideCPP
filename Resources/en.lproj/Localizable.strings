@@ -326,3 +326,5 @@
 "plugins.reload.failed" = "Could not reload the plugin.";
 "plugins.notLoaded" = "Not loaded — press Reload to activate it.";
 "settings.prediction.notCoder" = "This is not a coder model. Chat models usually cannot continue code — a suggestion may be empty or unrelated. qwen2.5-coder is recommended.";
+"plugins.market.title" = "Plugin Marketplace";
+"plugins.market.open" = "Browse the Marketplace…";
