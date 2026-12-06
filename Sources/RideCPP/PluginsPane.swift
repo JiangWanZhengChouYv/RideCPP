@@ -96,8 +96,12 @@ final class PluginCenter: ObservableObject {
     }
 
     /// Repository the marketplace lives in.
+    ///
+    /// Separate from the app's own repository: the registry, its CI and the plugin
+    /// releases moved there so a pull request touching a plugin does not share a queue
+    /// with one touching the editor.
     static let owner = "JiangWanZhengChouYv"
-    static let repository = "RideCPP"
+    static let repository = "RideCPP-Plugins"
 
     /// Fetches the catalogue.
     ///

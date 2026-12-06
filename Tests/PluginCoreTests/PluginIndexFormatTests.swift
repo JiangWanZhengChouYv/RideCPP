@@ -52,9 +52,19 @@ final class PluginIndexFormatTests: XCTestCase {
     }
 
     /// Copies the generator and a fixture plugin into a scratch tree.
+    ///
+    /// Skipped when the generator is not in this checkout. It moved to the
+    /// RideCPP-Plugins repository with the registry, so this repository alone cannot
+    /// run the cross-language check — but the check is still the only thing that catches
+    /// the generator and the parser disagreeing about a field name, which is a bug that
+    /// shipped once. It runs whenever both repositories are checked out as siblings.
     private func stageFixture() throws -> URL {
         guard let source = repositoryRoot else {
             throw XCTSkip("repository root not found from \(#filePath)")
+        }
+        guard FileManager.default.fileExists(
+            atPath: source.appendingPathComponent("scripts/build-plugin-index.py").path) else {
+            throw XCTSkip("the index generator lives in the RideCPP-Plugins repository")
         }
         let scripts = root.appendingPathComponent("scripts", isDirectory: true)
         try FileManager.default.createDirectory(at: scripts, withIntermediateDirectories: true)

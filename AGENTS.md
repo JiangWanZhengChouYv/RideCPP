@@ -17,7 +17,9 @@ RideCPP 是一个轻量的 macOS 原生 C++ IDE，面向算法题和课程作业
 仓库：<https://github.com/JiangWanZhengChouYv/RideCPP>
 分发：GitHub Releases，DMG 直装；未公证，首次打开需「仍要打开」。
 
-> 插件怎么写见 **`PLUGINS.md`**（面向插件作者）；插件系统内部约束见下文「插件系统」一节。
+> **插件不在这个仓库了。** 注册表、文档、示例和插件 CI 都在
+> [RideCPP-Plugins](https://github.com/JiangWanZhengChouYv/RideCPP-Plugins)。
+> 本仓库只保留运行时（`PluginCore` / `PluginUI`）。插件系统的内部约束见下文。
 
 > **多代理并行时先读 `ax.md`**：这是 **dsh** 与 **wbd** 的协作板，写着谁在改哪些
 > 文件、当前任务归属、构建/测试的串行规则。本文件只管项目规则，`ax.md` 管并行协调。

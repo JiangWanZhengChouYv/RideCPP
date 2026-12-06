@@ -292,14 +292,27 @@ scripts/release.sh       本机发布新版本到 GitHub
 
 ## 插件 / Plugins
 
-插件市场是一个 GitHub Release 加一份只由 CI 生成的索引：作者在
-`plugins/<id>/plugin.json` 提 PR，CI 校验后合并，索引随之重新生成。
+插件市场是一个 GitHub Release 加一份只由 CI 生成的索引，都在
+**[RideCPP-Plugins](https://github.com/JiangWanZhengChouYv/RideCPP-Plugins)**：
+作者在那里提 PR，CI 校验后合并，索引随之重新生成。**怎么写见该仓库的 `PLUGINS.md`。**
 
-插件用 Swift 编译成 `.dylib`，通过两个 C 符号和主程序通讯。
-**怎么写见 [`PLUGINS.md`](PLUGINS.md)。**
+本仓库只有让插件跑起来的运行时：
 
-当前插件能做的事：往菜单里加命令，读当前文档，返回「替换文档 / 提示消息 / 不动作」。
-插件跑在进程内，所以未经市场审查的插件应视为可完全信任本机代码。
+| 模块 | 作用 |
+|---|---|
+| `PluginCore` | ABI、加载、安装、索引、健康检查。不依赖 AppKit |
+| `PluginUI` | 把窗口/视图交给插件（换壁纸、加界面） |
+
+插件用 Swift 编译成 `.dylib`，通过 C 符号和主程序通讯。能做的：
+
+- 加菜单命令，读当前文档、返回新文本
+- 换配色主题（21 个颜色，含背景、语法、行号栏、诊断）
+- 拿到真实的 `NSWindow` / `NSTextView` / 背景图层，画壁纸或加任意视图
+- 改完 `.dylib` 后在设置页点「重载」即时生效，不用重启
+
+**插件跑在应用进程内，不是沙箱。** 它能读写文件、起子进程、拿到整个
+`NSApplication` —— 这一点是实测确认的，不是猜测。唯一的边界是发布前的
+PR 审查，所以只装你信任的来源。
 
 ---
 
