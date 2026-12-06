@@ -299,6 +299,19 @@ public func showFind(replacing: Bool) {
     /// settings page is showing it.
     nonisolated(unsafe) static var pluginCenters: [ObjectIdentifier: PluginCenter] = [:]
 
+    /// The plugin UI host for this run.
+    ///
+    /// Kept beside the centre because both must live as long as the app: the host owns
+    /// the backdrops plugins draw into.
+    var pluginUIHost: PluginUIHost {
+        if let existing = Self.pluginUIHosts[ObjectIdentifier(self)] { return existing }
+        let host = PluginUIHost()
+        Self.pluginUIHosts[ObjectIdentifier(self)] = host
+        return host
+    }
+
+    nonisolated(unsafe) static var pluginUIHosts: [ObjectIdentifier: PluginUIHost] = [:]
+
     /// The plugin centre for this run, created on first use.
     ///
     /// Held on `AppState` so the handle to each loaded library lives as long as the

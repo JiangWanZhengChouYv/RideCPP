@@ -204,6 +204,18 @@ extension SelfTestRunner {
                consoleReady && typedIntoConsole && consoleRunFinished
                    && state.outputText.contains("hi typed-directly"),
                "ready=\(consoleReady) typed=\(typedIntoConsole) output=\(escaped(String(state.outputText.suffix(200))))")
+
+        // 6e. The typed line must appear exactly once.
+        //
+        // `submitConsoleLine` used to append it to the program output as well, so every
+        // line showed twice: grey as the input the console drew, black as if the
+        // program had echoed it. A program that echoes nothing makes this visible.
+        let occurrences = state.outputText.components(separatedBy: "typed-directly").count - 1
+        // Exactly once: the program's own "hi typed-directly". The console draws the
+        // typed line separately, so the transcript must not contain it at all — a
+        // second occurrence here is the duplicate that was being printed as output.
+        record("console-input-not-duplicated", occurrences == 1,
+               "occurrences=\(occurrences) output=\(escaped(String(state.outputText.suffix(200))))")
     }
 
     /// Everything that depends on clangd: diagnostics, hover, quick fixes,
@@ -453,6 +465,10 @@ extension SelfTestRunner {
         // The runtime: a real dylib is compiled, loaded and asked for its commands.
         let runtime = checkPluginRuntime()
         record("plugin-runtime-loads-dylib", runtime.ok, runtime.detail)
+
+        // A plugin that loads must also be runnable afterwards, not merely listed.
+        let handles = checkPluginHandlesSurviveLaunch()
+        record("plugin-handles-survive-launch", handles.ok, handles.detail)
 
         // 12. Alternating the compiler: every discovered compiler can build.
         if let first = state.documents.first { state.select(first.id) }
