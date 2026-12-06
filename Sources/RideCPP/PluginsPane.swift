@@ -163,7 +163,7 @@ final class PluginCenter: ObservableObject {
     }
 
     /// Downloads and installs one plugin, then rescans so it appears as installed.
-    func install(_ entry: PluginIndexEntry) {
+    func install(_ entry: PluginIndexEntry, settings: SettingsStore) {
         guard !installing.contains(entry.id) else { return }
         installing.insert(entry.id)
         installErrors.removeValue(forKey: entry.id)
@@ -173,6 +173,11 @@ final class PluginCenter: ObservableObject {
             switch result {
             case .success:
                 self.refresh()
+                // Load it now. Scanning the folder only describes what is on disk;
+                // without this the freshly installed plugin had no handle, so it was
+                // listed as installed and reported as failed to load until something
+                // else triggered a reload.
+                self.checkHealth(settings: settings)
             case .failure(let error):
                 self.installErrors[entry.id] = error.message
             }
@@ -204,6 +209,11 @@ final class PluginCenter: ObservableObject {
             objectWillChange.send()
             return false
         }
+    }
+
+    /// Whether a plugin currently has a live handle.
+    func isLoaded(_ id: String) -> Bool {
+        activePlugins.contains { $0.id == id }
     }
 
     /// How many plugins currently have a live handle.
@@ -501,7 +511,7 @@ struct PluginsPane: View {
                 switch state {
                 case .update:
                     HStack(spacing: 6) {
-                        Button(L10n.t("plugins.update", entry.version)) { center.install(entry) }
+                        Button(L10n.t("plugins.update", entry.version)) { center.install(entry, settings: settings) }
                         Button(L10n.t("plugins.uninstall")) { uninstall(entry) }
                     }
                     .controlSize(.small)
@@ -516,7 +526,7 @@ struct PluginsPane: View {
                             .controlSize(.small)
                     }
                 case .available:
-                    Button(L10n.t("plugins.install")) { center.install(entry) }
+                    Button(L10n.t("plugins.install")) { center.install(entry, settings: settings) }
                         .controlSize(.small)
                 }
             }
@@ -597,6 +607,14 @@ struct PluginsPane: View {
                         Text(L10n.t("plugins.disabledAfterFailure", failure))
                             .font(.callout)
                             .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if !center.isLoaded(manifest.id) {
+                        // On disk and enabled, but no handle: it will not do anything
+                        // until it is reloaded. Saying so is better than showing a plugin
+                        // that looks ready and does nothing.
+                        Text(L10n.t("plugins.notLoaded"))
+                            .font(.callout)
+                            .foregroundStyle(.orange)
                             .fixedSize(horizontal: false, vertical: true)
                     } else if let commands = center.pluginCommands[manifest.id], !commands.isEmpty {
                         Text(L10n.t("plugins.commandsCount", commands.count))

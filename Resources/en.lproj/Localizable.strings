@@ -324,3 +324,4 @@
 "plugins.reload" = "Reload";
 "plugins.reload.done" = "Reloaded %@. Its new code is active.";
 "plugins.reload.failed" = "Could not reload the plugin.";
+"plugins.notLoaded" = "Not loaded — press Reload to activate it.";

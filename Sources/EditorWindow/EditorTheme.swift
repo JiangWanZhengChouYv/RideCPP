@@ -59,6 +59,20 @@ public enum EditorTheme {
                                                 light: NSColor.systemOrange.withAlphaComponent(0.22),
                                                 dark: NSColor.systemOrange.withAlphaComponent(0.32))
 
+    /// Background of the completion popup.
+    ///
+    /// Derived from the editor background rather than the system window colour, so a
+    /// plugin theme reaches the popup too — otherwise a dark editor keeps a bright
+    /// white completion list, which reads as "the theme only half applied".
+    public static var popupBackground: NSColor {
+        resolved(.background, default: background).blended(withFraction: 0.12, of: .black) ?? background
+    }
+
+    /// Text colour inside the completion popup.
+    public static var popupText: NSColor {
+        resolved(.plainText, default: plainText)
+    }
+
     /// Grey used for clangd's advisory labels inside the code.
     public static let inlayHint = theme("inlayHint",
                                         light: NSColor(white: 0.45, alpha: 1),
@@ -122,10 +136,12 @@ public enum EditorTheme {
     /// Background colours are drawn translucent so the syntax colours on top stay
     /// readable whatever the plugin chose; a fully opaque wash would hide the very
     /// colouring the same theme is trying to set.
-    public static func color(forPlugin color: PluginTheme.Color,
-                             isBackground: Bool) -> NSColor {
-        NSColor(srgbRed: color.red, green: color.green, blue: color.blue,
-                alpha: isBackground ? 0.55 : 1)
+    public static func color(forPlugin color: PluginTheme.Color) -> NSColor {
+        // Full opacity. A background colour used to be reduced to 55% alpha so the
+        // built-in syntax colours stayed readable on top; with a real dark theme that
+        // turned `#1A1B26` into a washed-out grey over the white window, which read as
+        // "the theme did not apply" rather than "it applied with the wrong alpha".
+        NSColor(srgbRed: color.red, green: color.green, blue: color.blue, alpha: 1)
     }
 
     /// Resolves a syntax color for a token kind.

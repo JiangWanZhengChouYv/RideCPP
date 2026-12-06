@@ -57,6 +57,9 @@ public final class EditorEngine {
         textView.onTextChange = { [weak self] in
             self?.textDidChange()
         }
+        // The completion list has to close when a click lands anywhere else; the
+        // monitor is what covers clicks that never reach this text view.
+        textView.startClickAwayMonitoring()
         // (kept for programmatic edits that bypass the responder chain)
         textView.onSelectionChange = { [weak self] in
             guard let self else { return }
