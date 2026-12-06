@@ -324,3 +324,4 @@
 "plugins.reload" = "重载";
 "plugins.reload.done" = "已重载「%@」，新代码已生效。";
 "plugins.reload.failed" = "重载失败。";
+"plugins.notLoaded" = "未加载 —— 按「重载」后生效。";

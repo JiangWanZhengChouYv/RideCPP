@@ -39,20 +39,35 @@ final class PluginThemeApplierTests: XCTestCase {
         XCTAssertEqual(EditorTheme.color(for: .keyword), before)
     }
 
-    /// Text colours are opaque; backgrounds are translucent so the text on top stays
-    /// readable whatever the plugin chose.
-    func testBackgroundsAreTranslucent() {
-        let text = EditorTheme.color(forPlugin: red, isBackground: false)
-        let background = EditorTheme.color(forPlugin: red, isBackground: true)
+    /// Plugin colours are applied at full opacity.
+    ///
+    /// Backgrounds used to be reduced to 55% alpha so the built-in syntax colours stayed
+    /// readable on top. With a real dark theme that turned `#1A1B26` into a washed-out
+    /// grey over the white window — the theme looked like it had not applied rather than
+    /// like it had applied with the wrong alpha. A plugin now owns the colour outright.
+    func testColoursAreOpaque() {
+        let text = EditorTheme.color(forPlugin: red)
         XCTAssertEqual(text.alphaComponent, 1, accuracy: 0.01)
-        XCTAssertLessThan(background.alphaComponent, 1)
-        XCTAssertGreaterThan(background.alphaComponent, 0.3, "still visible")
+    }
+
+    /// The completion popup follows the editor background.
+    ///
+    /// It used the system window colour, so a dark theme left a bright white list
+    /// hanging over a dark editor.
+    func testPopupFollowsTheEditorBackground() {
+        EditorTheme.pluginOverride = { name in
+            name == .background ? NSColor(srgbRed: 0.1, green: 0.1, blue: 0.15, alpha: 1) : nil
+        }
+        defer { EditorTheme.pluginOverride = nil }
+        let popup = EditorTheme.popupBackground
+        XCTAssertLessThan(popup.brightnessComponent, 0.5,
+                          "a dark editor background must not leave a bright popup")
     }
 
     /// `#RRGGBB` maps to the components a plugin author expects.
     func testHexBecomesExpectedColour() throws {
         let colour = try XCTUnwrap(PluginTheme.parseHex("#1E90FF"))
-        let ns = EditorTheme.color(forPlugin: colour, isBackground: false)
+        let ns = EditorTheme.color(forPlugin: colour)
         XCTAssertEqual(ns.redComponent, 0x1E / 255.0, accuracy: 0.01)
         XCTAssertEqual(ns.greenComponent, 0x90 / 255.0, accuracy: 0.01)
         XCTAssertEqual(ns.blueComponent, 0xFF / 255.0, accuracy: 0.01)
@@ -62,12 +77,12 @@ final class PluginThemeApplierTests: XCTestCase {
     /// colour would be accepted and silently never appear.
     func testEveryNameMapsToAColour() throws {
         for name in PluginTheme.ColorName.allCases {
-            let colour = EditorTheme.color(forPlugin: red, isBackground: name.isBackground)
+            let colour = EditorTheme.color(forPlugin: red)
             XCTAssertNotNil(colour, "\(name.rawValue) must produce a colour")
         }
     }
 
     private var redNSColor: NSColor {
-        EditorTheme.color(forPlugin: red, isBackground: false)
+        EditorTheme.color(forPlugin: red)
     }
 }

@@ -183,7 +183,7 @@ private final class CompletionListContentView: NSView {
         layer?.cornerRadius = 6
         layer?.borderWidth = 1
         layer?.borderColor = NSColor.separatorColor.cgColor
-        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        layer?.backgroundColor = EditorTheme.popupBackground.cgColor
 
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
@@ -231,7 +231,7 @@ private final class CompletionTableView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let panel else { return }
-        NSColor.windowBackgroundColor.setFill()
+        EditorTheme.popupBackground.setFill()
         bounds.fill()
         let count = panel.count
         let visible = dirtyRect

@@ -33,7 +33,7 @@ public enum PluginThemeApplier {
         }
         var resolved: [PluginTheme.ColorName: NSColor] = [:]
         for (name, color) in theme.colors {
-            resolved[name] = EditorTheme.color(forPlugin: color, isBackground: name.isBackground)
+            resolved[name] = EditorTheme.color(forPlugin: color)
         }
         active = resolved
         invalidate()

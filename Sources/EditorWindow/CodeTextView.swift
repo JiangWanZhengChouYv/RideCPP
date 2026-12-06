@@ -96,7 +96,7 @@ public final class CodeTextView: NSTextView {
     public var autoCompletionEnabled = true
 
     /// The completion popup, created on first use.
-    private var completionPanel: CompletionPanel?
+    var completionPanel: CompletionPanel?
     /// Range of text the active completion list is replacing.
     private var completionRange: NSRange?
     /// Prefix the active list was opened with, to filter as the user types.
@@ -1089,4 +1089,5 @@ public final class CodeTextView: NSTextView {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         onSelectionChange?()
     }
+
 }
