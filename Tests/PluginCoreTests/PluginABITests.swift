@@ -17,7 +17,7 @@ final class PluginABITests: XCTestCase {
         guard case .success(let descriptor) = PluginABI.parse(reply) else {
             return XCTFail("expected a descriptor")
         }
-        XCTAssertEqual(descriptor.abiVersion, 1)
+        XCTAssertEqual(descriptor.versions.entry, 1)
         XCTAssertEqual(descriptor.commands.count, 2)
         XCTAssertEqual(descriptor.commands[0].shortcut, "cmd+shift+f")
         XCTAssertNil(descriptor.commands[1].shortcut, "absent shortcut stays nil")
@@ -44,12 +44,43 @@ final class PluginABITests: XCTestCase {
         }
     }
 
-    /// A plugin built against a newer ABI is refused rather than guessed at.
-    func testNewerVersionIsRejected() {
-        guard case .failure(.unsupportedVersion(let version)) = PluginABI.parse(#"{ "abi": 7 }"#) else {
+    /// One version per interface: declaring a future UI interface does not stop the
+    /// commands from working, and the report names only what is unsupported.
+    func testPerInterfaceVersions() throws {
+        let reply = #"{ "abi": { "entry": 1, "command": 1 }, "commands": [ { "id": "a", "title": "A" } ] }"#
+        guard case .success(let descriptor) = PluginABI.parse(reply) else {
+            return XCTFail("expected a descriptor")
+        }
+        XCTAssertEqual(descriptor.versions.command, 1)
+        XCTAssertNil(descriptor.versions.ui)
+        XCTAssertFalse(descriptor.providesUI)
+    }
+
+    /// A future version of one interface is refused, naming that interface.
+    func testFutureInterfaceIsNamed() {
+        let reply = #"{ "abi": { "entry": 1, "ui": 9 } }"#
+        guard case .failure(.unsupportedVersion(let detail)) = PluginABI.parse(reply) else {
             return XCTFail("expected an unsupported version failure")
         }
-        XCTAssertEqual(version, 7)
+        XCTAssertTrue(detail.contains("ui"), detail)
+        XCTAssertTrue(detail.contains("9"), detail)
+    }
+
+    /// The old flat form still means every interface at that version.
+    func testFlatVersionStillAccepted() throws {
+        guard case .success(let descriptor) = PluginABI.parse(#"{ "abi": 1 }"#) else {
+            return XCTFail("the flat form must keep working")
+        }
+        XCTAssertEqual(descriptor.versions.entry, 1)
+        XCTAssertNil(descriptor.versions.ui, "the flat form does not declare the UI interface")
+    }
+
+    /// A plugin built against a newer ABI is refused rather than guessed at.
+    func testNewerVersionIsRejected() {
+        guard case .failure(.unsupportedVersion(let detail)) = PluginABI.parse(#"{ "abi": 7 }"#) else {
+            return XCTFail("expected an unsupported version failure")
+        }
+        XCTAssertTrue(detail.contains("7"), detail)
     }
 
     func testMalformedCommandIsRejected() {

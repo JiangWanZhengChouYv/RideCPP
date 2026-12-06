@@ -318,3 +318,9 @@
 "plugins.theme.count" = "%d colours";
 "plugins.theme.apply" = "Apply Colours";
 "plugins.theme.clear" = "Use Default Colours";
+"pluginRuntime.error.unsupportedVersionDetail" = "The plugin needs a newer interface (%@).";
+"pluginRuntime.error.malformedTheme" = "The plugin's colours are not valid.";
+"pluginRuntime.error.noUISymbol" = "The plugin declares a UI interface but does not export ridecpp_plugin_ui.";
+"plugins.reload" = "Reload";
+"plugins.reload.done" = "Reloaded %@. Its new code is active.";
+"plugins.reload.failed" = "Could not reload the plugin.";

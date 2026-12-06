@@ -55,6 +55,21 @@ targets:
         SKIP_INSTALL: "YES"
         DYLIB_INSTALL_NAME_BASE: "@rpath"
 
+  PluginUI:
+    type: framework
+    platform: macOS
+    sources:
+      - path: Sources/PluginUI
+    dependencies:
+      - target: PluginCore
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ridecpp.PluginUI
+        PRODUCT_NAME: PluginUI
+        SKIP_INSTALL: "YES"
+        DYLIB_INSTALL_NAME_BASE: "@rpath"
+
   EditorWindow:
     type: framework
     platform: macOS
@@ -107,6 +122,8 @@ targets:
       - target: BuildKit
         embed: true
       - target: PluginCore
+        embed: true
+      - target: PluginUI
         embed: true
     info:
       path: Sources/RideCPP/Info.plist
@@ -198,6 +215,7 @@ schemes:
         EditorCore: all
         BuildKit: all
         PluginCore: all
+        PluginUI: all
     run:
       config: Debug
     test:
