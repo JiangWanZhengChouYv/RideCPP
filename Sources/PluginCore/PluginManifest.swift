@@ -23,6 +23,11 @@ public struct PluginManifest: Equatable, Sendable {
         case formatter
         /// Reacts to build output.
         case build
+        /// Draws into the editor: colours, a background, or its own views.
+        ///
+        /// Added when the UI interface shipped; the registry accepted the plugins but
+        /// had no name for what they used, so a plugin declaring it was rejected.
+        case ui
 
         /// Human-readable name, falling back to the raw value for a capability a
         /// newer plugin knows about and this build does not.
@@ -33,6 +38,7 @@ public struct PluginManifest: Equatable, Sendable {
             case .language: return PluginStrings.text("plugin.capability.language")
             case .formatter: return PluginStrings.text("plugin.capability.formatter")
             case .build: return PluginStrings.text("plugin.capability.build")
+            case .ui: return PluginStrings.text("plugin.capability.ui")
             }
         }
     }
