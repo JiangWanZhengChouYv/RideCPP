@@ -47,7 +47,7 @@ public final class EditorEngine {
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = true
-        scrollView.backgroundColor = EditorTheme.background
+        scrollView.backgroundColor = EditorTheme.resolved(.background, default: EditorTheme.background)
         scrollView.documentView = textView
         scrollView.hasVerticalRuler = showLineNumbers
         scrollView.rulersVisible = showLineNumbers

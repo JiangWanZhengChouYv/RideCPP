@@ -168,10 +168,10 @@ public final class CodeTextView: NSTextView {
         importsGraphics = false
 
         drawsBackground = true
-        backgroundColor = EditorTheme.background
+        backgroundColor = EditorTheme.resolved(.background, default: EditorTheme.background)
         textColor = EditorTheme.plainText
         insertionPointColor = EditorTheme.cursor
-        selectedTextAttributes = [.backgroundColor: EditorTheme.selection]
+        selectedTextAttributes = [.backgroundColor: EditorTheme.resolved(.selection, default: EditorTheme.selection)]
         font = EditorTheme.font(size: 13)
 
         isVerticallyResizable = true
@@ -899,13 +899,22 @@ public final class CodeTextView: NSTextView {
     /// therefore left the old palette in place — on a dark background white-ish
     /// text looks like the highlighting simply stopped working. Re-running the
     /// highlighter rebuilds every run against the new appearance.
-    public override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        backgroundColor = EditorTheme.background
+    /// Re-applies every cached colour and repaints.
+    ///
+    /// Split out of `viewDidChangeEffectiveAppearance` so a plugin theme change can
+    /// use it: these properties are copied from `EditorTheme` when assigned, so a new
+    /// palette needs them set again, not merely a redraw.
+    public func reloadThemeColours() {
+        backgroundColor = EditorTheme.resolved(.background, default: EditorTheme.background)
         textColor = EditorTheme.plainText
         insertionPointColor = EditorTheme.cursor
-        selectedTextAttributes = [.backgroundColor: EditorTheme.selection]
+        selectedTextAttributes = [.backgroundColor: EditorTheme.resolved(.selection, default: EditorTheme.selection)]
         onAppearanceChange?()
+    }
+
+    public override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        reloadThemeColours()
     }
 
     /// Called after the effective appearance changed, so the engine can repaint.

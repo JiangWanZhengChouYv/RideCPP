@@ -63,7 +63,7 @@ public final class LineNumberRuler: NSRulerView {
     }
 
     public override func drawHashMarksAndLabels(in rect: NSRect) {
-        EditorTheme.lineNumberBackground.setFill()
+        EditorTheme.resolved(.lineNumberBackground, default: EditorTheme.lineNumberBackground).setFill()
         bounds.fill()
 
         // Separator against the text area. Drawn only for the gutter's own

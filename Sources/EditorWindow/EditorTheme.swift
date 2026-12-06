@@ -1,5 +1,6 @@
 import AppKit
 import EditorCore
+import PluginCore
 
 /// Colors for the code editor, resolved for the current appearance.
 ///
@@ -94,18 +95,51 @@ public enum EditorTheme {
                                                   light: NSColor(white: 0, alpha: 0.11),
                                                   dark: NSColor(white: 1, alpha: 0.12))
 
+    /// A plugin-supplied colour for `name`, when one is active.
+    ///
+    /// Kept as a closure rather than a direct reference so this module does not have
+    /// to know about the app layer that sets it. The applier assigns it at launch and
+    /// whenever a plugin theme changes.
+    public nonisolated(unsafe) static var pluginOverride: ((PluginTheme.ColorName) -> NSColor?)?
+
+    /// A colour from the active plugin theme, or nil for the built-in one.
+    /// The colour to use for `name`: a plugin's override, else the built-in default.
+    ///
+    /// Call sites outside `color(for:)` — the editor background, the selection fill,
+    /// the line-number gutter — go through this so a plugin theme reaches them too,
+    /// not just the syntax tokens.
+    public static func resolved(_ name: PluginTheme.ColorName,
+                                default fallback: @autoclosure () -> NSColor) -> NSColor {
+        overridden(name) ?? fallback()
+    }
+
+    public static func overridden(_ name: PluginTheme.ColorName) -> NSColor? {
+        pluginOverride?(name)
+    }
+
+    /// Builds the `NSColor` for one plugin colour.
+    ///
+    /// Background colours are drawn translucent so the syntax colours on top stay
+    /// readable whatever the plugin chose; a fully opaque wash would hide the very
+    /// colouring the same theme is trying to set.
+    public static func color(forPlugin color: PluginTheme.Color,
+                             isBackground: Bool) -> NSColor {
+        NSColor(srgbRed: color.red, green: color.green, blue: color.blue,
+                alpha: isBackground ? 0.55 : 1)
+    }
+
     /// Resolves a syntax color for a token kind.
     public static func color(for kind: SyntaxToken.Kind) -> NSColor {
         switch kind {
-        case .keyword: return keyword
-        case .type: return type
-        case .number: return number
-        case .string: return string
-        case .character: return character
-        case .comment: return comment
-        case .preprocessor: return preprocessor
-        case .punctuation: return punctuation
-        case .identifier: return plainText
+        case .keyword: return overridden(.keyword) ?? keyword
+        case .type: return overridden(.type) ?? type
+        case .number: return overridden(.number) ?? number
+        case .string: return overridden(.string) ?? string
+        case .character: return overridden(.string) ?? character
+        case .comment: return overridden(.comment) ?? comment
+        case .preprocessor: return overridden(.preprocessor) ?? preprocessor
+        case .punctuation: return overridden(.punctuation) ?? punctuation
+        case .identifier: return overridden(.plainText) ?? plainText
         }
     }
 

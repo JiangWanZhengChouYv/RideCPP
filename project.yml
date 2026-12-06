@@ -63,6 +63,11 @@ targets:
     dependencies:
       - target: EditorCore
         embed: false
+      # EditorTheme consults the active plugin theme, so the window layer needs the
+      # palette type. PluginCore depends on nothing above itself, so this stays
+      # one-way.
+      - target: PluginCore
+        embed: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ridecpp.EditorWindow
@@ -165,6 +170,7 @@ targets:
     dependencies:
       - target: EditorWindow
       - target: EditorCore
+      - target: PluginCore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ridecpp.EditorWindowTests

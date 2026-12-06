@@ -85,6 +85,44 @@ public final class PluginLoader {
         }
     }
 
+    /// Copies a library to a unique path so a reloaded plugin maps as a new image.
+    ///
+    /// Swift metadata for a mapped plugin can still be referenced after the image is
+    /// gone, so unmapping it is unsafe; reloading therefore means mapping a *second*
+    /// copy under a name `dlopen` has not seen. Without the copy, loading the same
+    /// path again returns the first image and the new code never runs.
+    ///
+    /// Copies live in a per-run directory and are removed when the app quits.
+    private func stage(_ library: URL, id: String) throws -> URL {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("RideCPP-plugin-images", isDirectory: true)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        // A counter, not a timestamp: two loads inside the same millisecond are
+        // possible when a plugin is replaced quickly, and a repeated name would map
+        // the old image.
+        Self.stageCounter += 1
+        let name = "\(Self.sanitize(id))-\(Self.stageCounter)-\(UUID().uuidString.prefix(8)).dylib"
+        let destination = base.appendingPathComponent(name)
+        try FileManager.default.copyItem(at: library, to: destination)
+        Self.stagedImages.append(destination)
+        return destination
+    }
+
+    /// Keeps identifiers usable in a file name.
+    static func sanitize(_ id: String) -> String {
+        String(id.map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" ? $0 : "_" })
+    }
+
+    nonisolated(unsafe) private static var stageCounter = 0
+    /// Staged copies, removed when the process exits.
+    nonisolated(unsafe) static var stagedImages: [URL] = []
+
+    /// Deletes the copies made during this run.
+    public static func removeStagedImages() {
+        for url in stagedImages { try? FileManager.default.removeItem(at: url) }
+        stagedImages = []
+    }
+
     /// Calls one exported function that takes no arguments and returns a C string.
     typealias EntryFunction = @convention(c) () -> UnsafePointer<CChar>?
 
@@ -101,9 +139,20 @@ public final class PluginLoader {
         guard FileManager.default.fileExists(atPath: library.path) else {
             return .failure(.libraryMissing("\(entry).dylib"))
         }
+        // Loaded from a private copy, never from the file the user can replace.
+        //
+        // A Swift dylib cannot be unmapped safely, so reloading has to map a second
+        // image under a different name; loading the original path again would hand
+        // back the first image, whose code is what we are trying to replace.
+        let staged: URL
+        do {
+            staged = try stage(library, id: id)
+        } catch {
+            return .failure(.openFailed(error.localizedDescription))
+        }
         // RTLD_LOCAL: the plugin's own symbols do not leak into the global space and
         // collide with another plugin's.
-        guard let handle = dlopen(library.path, RTLD_NOW | RTLD_LOCAL) else {
+        guard let handle = dlopen(staged.path, RTLD_NOW | RTLD_LOCAL) else {
             let detail = dlerror().map { String(cString: $0) } ?? "dlopen failed"
             return .failure(.openFailed(detail))
         }

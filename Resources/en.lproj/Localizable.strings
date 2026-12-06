@@ -306,3 +306,15 @@
 "plugins.uninstall.failed" = "Could not remove the plugin: %@";
 "common.cancel" = "Cancel";
 "plugins.menu.openSettings" = "Manage Plugins…";
+"plugins.reload" = "Reload";
+"plugins.reload.done" = "Reloaded %@. Its new code is active.";
+"plugins.reload.failed" = "Could not reload the plugin.";
+
+/* Plugin themes */
+"pluginRuntime.error.malformedTheme" = "The plugin's theme is invalid: %@";
+"pluginTheme.error.notAnObject" = "theme must be an object of colour names to #RRGGBB values.";
+"pluginTheme.error.malformedColor" = "Colour \"%@\" is not #RRGGBB: %@";
+"plugins.theme.applied" = "Theme colours applied";
+"plugins.theme.count" = "%d colours";
+"plugins.theme.apply" = "Apply Colours";
+"plugins.theme.clear" = "Use Default Colours";
