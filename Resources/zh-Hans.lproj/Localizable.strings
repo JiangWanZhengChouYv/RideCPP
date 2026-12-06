@@ -318,3 +318,9 @@
 "plugins.theme.count" = "%d 个颜色";
 "plugins.theme.apply" = "应用配色";
 "plugins.theme.clear" = "恢复默认配色";
+"pluginRuntime.error.unsupportedVersionDetail" = "插件需要更新的接口（%@）。";
+"pluginRuntime.error.malformedTheme" = "插件的配色不合法。";
+"pluginRuntime.error.noUISymbol" = "插件声明了 UI 接口，但没有导出 ridecpp_plugin_ui。";
+"plugins.reload" = "重载";
+"plugins.reload.done" = "已重载「%@」，新代码已生效。";
+"plugins.reload.failed" = "重载失败。";

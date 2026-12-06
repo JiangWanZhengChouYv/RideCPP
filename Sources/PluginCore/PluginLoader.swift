@@ -23,13 +23,23 @@ public final class PluginLoader {
         /// Resolved eagerly so a plugin that declares commands but exports no way to
         /// run them is caught at load, not the first time the user picks one.
         private let runCommand: CommandFunction?
+        /// UI entry point, when the plugin declares the UI interface.
+        ///
+        /// Stored as a raw symbol so this module keeps no AppKit dependency; the app
+        /// layer casts it and supplies the context.
+        public let uiEntry: UnsafeMutableRawPointer?
+        /// Optional teardown for whatever the UI entry attached.
+        public let uiTeardown: UnsafeMutableRawPointer?
 
         init(id: String, descriptor: PluginABI.Descriptor, handle: UnsafeMutableRawPointer,
-             runCommand: CommandFunction?) {
+             runCommand: CommandFunction?, uiEntry: UnsafeMutableRawPointer?,
+             uiTeardown: UnsafeMutableRawPointer?) {
             self.id = id
             self.descriptor = descriptor
             self.handle = handle
             self.runCommand = runCommand
+            self.uiEntry = uiEntry
+            self.uiTeardown = uiTeardown
         }
 
         /// Runs one of this plugin's commands.
@@ -174,8 +184,16 @@ public final class PluginLoader {
             if !descriptor.commands.isEmpty, commandFunction == nil {
                 return .failure(.rejected(PluginABI.RunFailure.symbolMissing.message))
             }
+            // The UI symbols are looked up but not called here: only the app layer
+            // knows how to build the context they expect.
+            let uiEntry = descriptor.providesUI ? dlsym(handle, PluginABI.uiSymbol) : nil
+            let uiTeardown = descriptor.providesUI ? dlsym(handle, PluginABI.uiTeardownSymbol) : nil
+            if descriptor.providesUI, uiEntry == nil {
+                return .failure(.rejected(PluginRuntimeStrings.text("pluginRuntime.error.noUISymbol")))
+            }
             return .success(LoadedPlugin(id: id, descriptor: descriptor, handle: handle,
-                                          runCommand: commandFunction))
+                                          runCommand: commandFunction,
+                                          uiEntry: uiEntry, uiTeardown: uiTeardown))
         case .failure(let failure):
             return .failure(.rejected(failure.message))
         }

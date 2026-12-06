@@ -82,7 +82,7 @@ final class PluginThemeTests: XCTestCase {
         }
         XCTAssertNil(parsed.theme, "no theme declared means no theme applied")
         XCTAssertEqual(parsed.commands.map(\.id), ["go"], "commands still work")
-        XCTAssertEqual(parsed.abiVersion, 1, "the ABI version did not change")
+        XCTAssertEqual(parsed.versions.entry, 1, "the ABI version did not change")
     }
 
     func testPluginWithThemeAndNoCommands() throws {
