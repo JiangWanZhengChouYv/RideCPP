@@ -2,6 +2,8 @@ import SwiftUI
 import AppKit
 import EditorCore
 import PluginCore
+import PluginUI
+import EditorWindow
 
 /// Holds the scanned plugin list for the settings page.
 ///
@@ -49,6 +51,22 @@ final class PluginCenter: ObservableObject {
         refresh()
     }
 
+    /// Attaches the UI of every loaded plugin that declares the interface.
+    ///
+    /// Called after a health check and after a reload, so a plugin's views appear
+    /// without the user having to do anything.
+    func attachPluginUIs(host: PluginUIHost, window: NSWindow?, engine: EditorEngine) {
+        for plugin in activePlugins where plugin.descriptor.providesUI {
+            guard let entry = plugin.uiEntry else { continue }
+            let entryFunction = unsafeBitCast(entry, to: PluginUIABI.EntryFunction.self)
+            let teardown = plugin.uiTeardown.map {
+                unsafeBitCast($0, to: PluginUIABI.TeardownFunction.self)
+            }
+            host.attach(plugin: plugin, entry: entryFunction, teardown: teardown,
+                        window: window, engine: engine)
+        }
+    }
+
     /// Loads every enabled plugin and switches off the ones that fail.
     ///
     /// Called from the app at launch and again after a rescan. A plugin that fails
@@ -65,8 +83,9 @@ final class PluginCenter: ObservableObject {
         pluginThemes = Dictionary(uniqueKeysWithValues: outcome.loaded.compactMap { report in
             report.theme.map { (report.id, $0) }
         })
-        // The old handles are released here; the new ones stay for the app's lifetime.
-        activePlugins = []
+        // Keep the handles: without them the plugins are described but cannot run, so
+        // they appeared loaded and did nothing until a reload replaced them.
+        activePlugins = outcome.loaded.compactMap(\.handle)
         if !outcome.disabled.isEmpty {
             refresh()
         }
@@ -186,6 +205,9 @@ final class PluginCenter: ObservableObject {
             return false
         }
     }
+
+    /// How many plugins currently have a live handle.
+    var loadedPluginCount: Int { activePlugins.count }
 
     /// The live handle for a loaded plugin.
     func loadedPlugin(id: String) -> PluginLoader.LoadedPlugin? {

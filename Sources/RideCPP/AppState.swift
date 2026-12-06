@@ -516,6 +516,11 @@ func nearestPendingDiagnostic(in textView: CodeTextView,
             provider.syncDocument(text: document.text, fileURL: document.semanticURL)
             wireHoverAndNavigation(document, provider: provider)
             wireSignatureHint(document, provider: provider)
+            // A plugin that draws a background or adds a view needs a document to
+            // attach to, and there is none at launch; this is the first moment one
+            // exists.
+            pluginCenter.attachPluginUIs(host: pluginUIHost, window: document.engine.textView.window,
+                                         engine: document.engine)
             wireInlayHints(document, provider: provider)
             // Ask once on open: the hook otherwise only fires on an edit, so a
             // freshly opened file showed no labels until the first keystroke.
@@ -742,12 +747,17 @@ func nearestPendingDiagnostic(in textView: CodeTextView,
     /// ahead in a terminal. The console echoes the line into its transcript.
     public func submitConsoleLine(_ line: String) {
         guard !line.isEmpty else { return }
+        // The line is *not* appended to the program output.
+        //
+        // The console already draws what the user typed, in the input colour, before
+        // calling this (`ConsoleView.echo`). Printing it again as program output showed
+        // every line twice: once grey as the typed text and once black as if the
+        // program had echoed it. A real terminal suppresses echo for the same reason —
+        // the IDE renders the input itself.
         if isRunning {
             guard buildService.send(input: line) else { return }
-            appendProgramOutput(line + "\n")
         } else {
             queuedInputLines.append(line)
-            appendProgramOutput(line + "\n")
         }
     }
 

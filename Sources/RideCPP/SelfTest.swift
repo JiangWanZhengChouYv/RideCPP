@@ -668,6 +668,23 @@ final class SelfTestRunner {
         return (try? data.write(to: file)) != nil
     }
 
+    /// The launch path must keep the plugin handle, not just its description.
+    ///
+    /// `checkHealth` used to record what loaded and drop the live handle, so plugins
+    /// were listed as loaded but could not do anything until a reload replaced them
+    /// with fresh handles — which is why the app appeared not to load plugins at all
+    /// on startup.
+    func checkPluginHandlesSurviveLaunch() -> (ok: Bool, detail: String) {
+        let centre = PluginCenter()
+        let entries = PluginScanner.scan(directory: centre.directory)
+        guard !entries.isEmpty else {
+            return (true, "no plugins installed, nothing to check")
+        }
+        centre.checkHealth(settings: SettingsStore.shared)
+        let loaded = centre.loadedPluginCount
+        return (loaded > 0, "installed=\(entries.count) withHandle=\(loaded)")
+    }
+
     /// Compiles a plugin, loads it and reads its commands.
     ///
     /// Compiling at check time rather than shipping a `.dylib` keeps the repository

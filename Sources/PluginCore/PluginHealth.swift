@@ -9,7 +9,9 @@ import Foundation
 public final class PluginHealth {
 
     /// The result of checking one plugin.
-    public struct Report: Equatable {
+    ///
+    /// Not : it carries the live handle, which cannot be compared.
+    public struct Report {
         public let id: String
         public let displayName: String
         /// nil when the plugin is fine.
@@ -18,6 +20,24 @@ public final class PluginHealth {
         public let commands: [PluginABI.Command]
         /// Colours the plugin contributes, when it declares any.
         public let theme: PluginTheme?
+        /// The live handle, when the plugin loaded.
+        ///
+        /// Carried out of here because the host needs it to *run* the plugin. The
+        /// report alone only describes what loaded; discarding the handle left plugins
+        /// listed as loaded but unable to do anything until a reload replaced them
+        /// with fresh ones.
+        public let handle: PluginLoader.LoadedPlugin?
+
+        public init(id: String, displayName: String, failure: String?,
+                    commands: [PluginABI.Command], theme: PluginTheme? = nil,
+                    handle: PluginLoader.LoadedPlugin? = nil) {
+            self.id = id
+            self.displayName = displayName
+            self.failure = failure
+            self.commands = commands
+            self.theme = theme
+            self.handle = handle
+        }
 
         public var isHealthy: Bool { failure == nil }
     }
@@ -66,7 +86,8 @@ public final class PluginHealth {
             case .success(let plugin):
                 loaded.append(Report(id: manifest.id, displayName: manifest.name,
                                      failure: nil, commands: plugin.descriptor.commands,
-                                     theme: plugin.descriptor.theme))
+                                     theme: plugin.descriptor.theme,
+                                     handle: plugin))
             case .failure(let failure):
                 let report = Report(id: manifest.id, displayName: manifest.name,
                                     failure: failure.message, commands: [], theme: nil)
