@@ -193,8 +193,13 @@ final class PluginCenter: ObservableObject {
     /// The library is mapped as a fresh image, so edits to the dylib take effect
     /// immediately. The previous image stays resident — a Swift dylib cannot be
     /// unmapped safely — which costs memory but cannot corrupt anything.
+    /// Loads a plugin that is on disk but has no handle.
+    ///
+    /// Used both by Reload and by switching a plugin back on: both mean "make this
+    /// plugin work now", and both were previously satisfied by a scan that only
+    /// described the folder.
     @discardableResult
-    func reload(pluginID: String) -> Bool {
+    func load(pluginID: String) -> Bool {
         guard let entry = entries.first(where: { $0.manifest?.id == pluginID }),
               let manifest = entry.manifest else { return false }
         let module = manifest.entryModuleName ?? entry.directory.lastPathComponent
@@ -222,6 +227,12 @@ final class PluginCenter: ObservableObject {
 
     /// How many plugins currently have a live handle.
     var loadedPluginCount: Int { activePlugins.count }
+
+    /// Reloads one plugin's code without restarting the app.
+    @discardableResult
+    func reload(pluginID: String) -> Bool {
+        load(pluginID: pluginID)
+    }
 
     /// The live handle for a loaded plugin.
     func loadedPlugin(id: String) -> PluginLoader.LoadedPlugin? {
@@ -330,6 +341,11 @@ final class PluginCenter: ObservableObject {
         guard let id = entry.manifest?.id else { return }
         if enabled {
             settings.disabledPluginIDs.remove(id)
+            // Load it now. Turning a plugin back on is a request for it to work, and
+            // leaving it unloaded meant the switch appeared to do nothing until the
+            // user found Reload — the same complaint as installing one.
+            _ = load(pluginID: id)
+            objectWillChange.send()
         } else {
             settings.disabledPluginIDs.insert(id)
             // Release the handle and its UI. Persisting the flag alone left the plugin
@@ -540,8 +556,12 @@ struct PluginsPane: View {
                         Text(L10n.t("plugins.installed"))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
+                        // Reload only makes sense for a plugin that is switched on; a
+                        // disabled one has no handle to refresh, and offering the
+                        // button implied it did.
                         Button(L10n.t("plugins.reload")) { reload(entry) }
                             .controlSize(.small)
+                            .disabled(!isEnabled(entry.id))
                         Button(L10n.t("plugins.uninstall")) { uninstall(entry) }
                             .controlSize(.small)
                     }
@@ -552,6 +572,15 @@ struct PluginsPane: View {
             }
         }
         .padding(.vertical, 3)
+    }
+
+    /// Whether the installed copy of `id` is switched on.
+    ///
+    /// A plugin with no folder or no handle is not enabled: there is nothing loaded to
+    /// reload, so the button should not look available.
+    private func isEnabled(_ id: String) -> Bool {
+        guard let installed = center.installed(id) else { return false }
+        return center.isEnabled(installed, settings: settings)
     }
 
     /// Reloads a plugin so a rebuilt dylib takes effect immediately.
