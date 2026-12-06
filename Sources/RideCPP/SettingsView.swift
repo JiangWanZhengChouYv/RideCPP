@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import EditorCore
 
 /// Settings window, split into editor / build / formatting pages.
 struct SettingsView: View {
@@ -76,9 +77,9 @@ struct SettingsView: View {
     private var modelStatus: some View {
         switch state.ollamaAvailability {
         case .ready(let active):
-            // Every installed code model is offered; the quickest one is the
-            // default so the machine stays cool, and a more capable one is a
-            // deliberate choice.
+            // Every installed model is offered, coder models first. Only FIM-trained
+            // ones produce usable continuations, but hiding the rest made the list look
+            // broken when nothing coder-shaped was installed.
             Picker(L10n.t("settings.prediction.model"), selection: Binding(
                 get: { settings.inlineModel.isEmpty ? active : settings.inlineModel },
                 set: { settings.inlineModel = $0 }
@@ -87,6 +88,12 @@ struct SettingsView: View {
                         id: \.self) { model in
                     Text(model).tag(model)
                 }
+            }
+            if !isCoderModel(settings.inlineModel.isEmpty ? active : settings.inlineModel) {
+                Text(L10n.t("settings.prediction.notCoder"))
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Button(L10n.t("settings.prediction.refreshModels")) { state.refreshOllamaAvailability() }
         case .modelMissing(let model):

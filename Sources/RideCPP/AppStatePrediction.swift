@@ -170,12 +170,14 @@ public func refreshOllamaAvailability() {
             self.inlineModelName = model
             // Every installed code model is offered in settings; without this the
             // picker only ever showed the one that happened to be active.
-            let installed = self.ollama.availableModels
-            let codeModels = installed.filter {
-                let lower = $0.lowercased()
-                return lower.contains("coder") || lower.contains("code")
-            }
-            self.availableInlineModels = codeModels.sorted()
+            // Every installed model is offered, not just the coder ones.
+            //
+            // Only FIM-trained models produce usable continuations — a chat model
+            // completes `for` as a sentence — but hiding the rest made the picker look
+            // broken when the only model installed was something else, and "the list is
+            // empty" gives no hint about what to install. Coder models sort first, so
+            // the ones that work are still what a user sees at the top.
+            self.availableInlineModels = sortedForInlineUse(self.ollama.availableModels)
         case .notInstalled, .notRunning, .modelMissing:
             self.inlineModelName = nil
             self.availableInlineModels = []
@@ -399,3 +401,4 @@ public func showFind(replacing: Bool) {
 
     func findPreviousMatch() { find.findPrevious() }
 }
+

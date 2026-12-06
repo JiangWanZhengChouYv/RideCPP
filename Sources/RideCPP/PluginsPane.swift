@@ -34,6 +34,8 @@ final class PluginCenter: ObservableObject {
     @Published private(set) var activeThemePluginID: String?
     /// Loaded plugins, kept alive so their libraries stay resident.
     private var activePlugins: [PluginLoader.LoadedPlugin] = []
+    /// The UI host, kept so disabling a plugin can detach what it drew.
+    private var pluginUI: PluginUIHost?
 
     private let installer = PluginInstaller()
     /// Index location; nil when the locator should find it on GitHub.
@@ -56,6 +58,8 @@ final class PluginCenter: ObservableObject {
     /// Called after a health check and after a reload, so a plugin's views appear
     /// without the user having to do anything.
     func attachPluginUIs(host: PluginUIHost, window: NSWindow?, engine: EditorEngine) {
+        // Remembered so disabling a plugin can detach what it attached.
+        pluginUI = host
         for plugin in activePlugins where plugin.descriptor.providesUI {
             guard let entry = plugin.uiEntry else { continue }
             let entryFunction = unsafeBitCast(entry, to: PluginUIABI.EntryFunction.self)
@@ -328,7 +332,23 @@ final class PluginCenter: ObservableObject {
             settings.disabledPluginIDs.remove(id)
         } else {
             settings.disabledPluginIDs.insert(id)
+            // Release the handle and its UI. Persisting the flag alone left the plugin
+            // loaded and working — switching one off appeared to do nothing, because
+            // the library was still mapped and its commands still ran. A Swift dylib
+            // cannot be unmapped, so dropping the reference is as far as this can go;
+            // what matters is that nothing in the app calls into it any more.
+            activePlugins.removeAll { $0.id == id }
+            loadFailures.removeValue(forKey: id)
+            pluginCommands.removeValue(forKey: id)
+            pluginThemes.removeValue(forKey: id)
+            pluginUI?.detach(pluginID: id)
+            objectWillChange.send()
         }
+    }
+
+    /// The UI host, once a document has been opened and one was provided.
+    func adopt(host: PluginUIHost) {
+        pluginUI = host
     }
 
     /// Creates the folder if needed and shows it in Finder.
