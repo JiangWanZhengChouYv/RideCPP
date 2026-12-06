@@ -17,7 +17,9 @@ RideCPP 是一个轻量的 macOS 原生 C++ IDE，面向算法题和课程作业
 仓库：<https://github.com/JiangWanZhengChouYv/RideCPP>
 分发：GitHub Releases，DMG 直装；未公证，首次打开需「仍要打开」。
 
-> 插件怎么写见 **`PLUGINS.md`**（面向插件作者）；插件系统内部约束见下文「插件系统」一节。
+> **插件不在这个仓库了。** 注册表、文档（`PLUGINS.md`）、示例和插件 CI 都在
+> [RideCPP-Plugins](https://github.com/JiangWanZhengChouYv/RideCPP-Plugins)。
+> 本仓库只保留运行时（`PluginCore` / `PluginUI`），内部约束见下文「插件系统」一节。
 
 > **多代理并行时先读 `ax.md`**：这是 **dsh** 与 **wbd** 的协作板，写着谁在改哪些
 > 文件、当前任务归属、构建/测试的串行规则。本文件只管项目规则，`ax.md` 管并行协调。
@@ -51,16 +53,22 @@ BuildKit       编译运行、工具链、进程、诊断解析、更新下载
    - `make install` 默认拒绝写 `/Applications`；只有显式 `make install RELEASE=1`
      才会替换稳定版，**不要主动执行**。
 
-2. **重构前必须先向用户说明方案**，得到确认再动手。不要闷头在旧结构上继续加功能。
+2. **提交规则：普通改动直接提交 main，不要开 PR。**
+   - 应用本身的改动：改完 → 验证 → `git commit` → 推到 main，一步到位
+   - **只有插件相关**才走 PR，而且是在 **RideCPP-Plugins** 仓库：
+     插件注册、插件文档、示例插件、插件 CI、插件 Release
+   - 主仓库不再有插件注册表和插件工作流
 
-3. **改动必须验证**：
+3. **重构前必须先向用户说明方案**，得到确认再动手。不要闷头在旧结构上继续加功能。
+
+4. **改动必须验证**：
    - 单元测试 `make test`（EditorCore / EditorWindow / BuildKit）
    - 端到端自测 `RIDECPP_SELFTEST=/tmp/report.json build/Build/Products/Debug/RideCPP.app/Contents/MacOS/RideCPP`
    - 测试若通过临时打开文件，必须自己清理 `state.close(...)`，否则会污染后续检查
 
-4. **不要虚报状态。** 徽章、注释、提交信息都必须与代码一致。
+5. **不要虚报状态。** 徽章、注释、提交信息都必须与代码一致。
 
-5. **提交前跑 SwiftLint**（`swiftlint lint`）。目标：1.3.0 之前 0 error（已达成）、0 warning（进行中）。
+6. **提交前跑 SwiftLint**（`swiftlint lint`）。目标：1.3.0 之前 0 error（已达成）、0 warning（进行中）。
 
 ### 已知的构建约束
 

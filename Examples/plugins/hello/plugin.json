@@ -1,9 +1,0 @@
-{
-  "id": "com.ridecpp.hello",
-  "name": "Hello World",
-  "version": "0.2.0",
-  "author": "RideCPP",
-  "description": "Example plugin: uppercases the document and counts characters.",
-  "entry": "hello",
-  "capabilities": ["command"]
-}

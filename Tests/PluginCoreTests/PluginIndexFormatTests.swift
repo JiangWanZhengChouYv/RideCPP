@@ -56,6 +56,15 @@ final class PluginIndexFormatTests: XCTestCase {
         guard let source = repositoryRoot else {
             throw XCTSkip("repository root not found from \(#filePath)")
         }
+        // The generator moved to the RideCPP-Plugins repository with the registry, so
+        // this repository alone cannot run the cross-language check. The check is still
+        // the only thing that catches the generator and the parser disagreeing about a
+        // field name — a bug that shipped once — so it runs whenever both are checked
+        // out together, and skips here rather than failing for the wrong reason.
+        guard FileManager.default.fileExists(
+            atPath: source.appendingPathComponent("scripts/build-plugin-index.py").path) else {
+            throw XCTSkip("the index generator lives in the RideCPP-Plugins repository")
+        }
         let scripts = root.appendingPathComponent("scripts", isDirectory: true)
         try FileManager.default.createDirectory(at: scripts, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: source.appendingPathComponent("scripts/build-plugin-index.py"),
