@@ -78,7 +78,7 @@ cp upper.dylib plugin.json ~/Library/Application\ Support/RideCPP/Plugins/com.ex
 
 ```json
 {
-  "abi": 1,
+  "abi": { "entry": 1 },
   "commands": [
     { "id": "upper", "title": "转为大写" }
   ]
@@ -87,21 +87,44 @@ cp upper.dylib plugin.json ~/Library/Application\ Support/RideCPP/Plugins/com.ex
 
 | 字段 | 必填 | 说明 |
 |---|---|---|
-| `abi` | 是 | 协议版本。当前只能是 `1`，不认识的版本会被拒绝加载 |
+| `abi` | 是 | 接口版本，见下一节 |
 | `commands` | 否 | 命令列表。纯主题类插件可以不给，或给空数组 |
 | `commands[].id` | 是 | 插件内唯一，建议用短横线小写 |
 | `commands[].title` | 是 | 菜单上显示的文字 |
 | `commands[].shortcut` | 否 | 预留给快捷键功能，目前不生效 |
-| `theme` | 否 | 配色，见下一节 |
-
-**声明了 `commands` 就必须导出 `ridecpp_plugin_command`。** 缺了会在加载时拒绝，
-而不是等你点菜单才报错 —— 点开没反应比明确报错更糟。
+| `theme` | 否 | 配色，见「配色」一节 |
 
 ---
 
-## 配色：插件唯一能影响的 UI
+## 版本：一个接口一个版本
 
-在 `ridecpp_plugin_entry` 的回复里加一个 `theme` 对象，就能改编辑器的颜色：
+三个接口**各自独立版本**，只声明自己实现的那些：
+
+```json
+{ "abi": { "entry": 1, "command": 1, "ui": 1 } }
+```
+
+| 接口 | 版本 | 要导出什么 | 能做什么 |
+|---|---|---|---|
+| `entry` | 1 | `ridecpp_plugin_entry` | **必须**。返回本文描述的 JSON |
+| `command` | 1 | `ridecpp_plugin_command` | 执行命令，改文档 |
+| `ui` | 1 | `ridecpp_plugin_ui` | 拿到真实视图，换壁纸 / 加自定义界面 |
+
+规则：
+
+- **不声明就是不用**。只写 `{"abi": {"entry": 1, "theme": ...}}` 的插件不会被要求导出命令符号
+- **声明了就必须导出**。声明 `command` 却没有 `ridecpp_plugin_command` → 加载时拒绝；
+  声明 `ui` 却没有 `ridecpp_plugin_ui` → 同样拒绝。不会等到你点菜单才报错
+- **某个接口版本过高 → 只拒那个接口**。比如声明 `ui: 99`，命令照常工作，
+  只有 UI 被跳过并报明原因
+- **旧格式 `{"abi": 1}` 仍然有效**，等价于 `entry: 1, command: 1`。
+  它**不包含 `ui`** —— 否则所有老插件会因为缺 UI 符号而失效
+
+---
+
+## 配色：改编辑器的颜色
+
+在 `ridecpp_plugin_entry` 的回复里加一个 `theme` 对象，就能改编辑器所有颜色：
 
 ```json
 {
@@ -194,6 +217,53 @@ xcrun swiftc -emit-library -module-name midnight -O theme.swift -o midnight.dyli
 装上后在 **设置 → 插件** 里点「应用配色」。同一时间只能有一个配色生效 ——
 它们是完整调色板，叠两个会得到谁都没想到的混合色。
 
+### 全部可用的颜色名（21 个）
+
+不提供的会退回内置颜色，所以**只写想改的**也可以；但全给出来才是一套完整主题。
+
+| 颜色名 | 作用 |
+|---|---|
+| `background` | 编辑区背景 |
+| `plain` | 普通代码文字 |
+| `selection` | 选区背景 |
+| `currentLine` | 当前行高亮 |
+| `cursor` | 光标 |
+| `keyword` | 关键字 `int` `for` `return` |
+| `type` | 类型 `std::string` `vector` |
+| `number` | 数字字面量 |
+| `string` | 字符串 `"abc"` |
+| `comment` | 注释 |
+| `preprocessor` | `#include` 这类预处理行 |
+| `punctuation` | 括号、分号、运算符 |
+| `inlayHint` | 灰色标签（`name:` / `: int`） |
+| `findMatch` | 查找匹配 |
+| `findCurrentMatch` | 当前查找项 |
+| `errorText` | 错误文字 |
+| `warningText` | 警告文字 |
+| `lineNumber` | 行号 |
+| `lineNumberActive` | 当前行行号 |
+| `lineNumberBackground` | 行号栏背景 |
+| `lineNumberSeparator` | 行号栏分隔线 |
+
+格式**只能是** `#RRGGBB`。简写 `#FFF`、带透明度 `#RRGGBBAA`、颜色名 `red` 都会被拒绝 ——
+整个 theme 一起拒绝，不会只应用一半（那样你没法判断是哪个值写错了）。
+
+---
+
+## 热重载
+
+改了插件的 `.dylib` 之后，不用重启整个应用：**设置 → 插件 → 重载**。
+
+宿主把库复制到临时目录再加载（同一个路径 `dlopen` 会返回旧镜像，新代码不会生效），
+所以每次重载会多映射一份，几 MB 内存。旧的不会被卸载 —— Swift 的 dylib 卸载不安全。
+
+开发插件时的典型循环：
+
+```bash
+xcrun swiftc -emit-library -module-name myplugin -O main.swift -o myplugin.dylib
+# 然后在设置页点「重载」
+```
+
 ---
 
 ## 入口二：`ridecpp_plugin_command`
@@ -236,6 +306,69 @@ xcrun swiftc -emit-library -module-name midnight -O theme.swift -o midnight.dyli
 | `{"action":"none"}` | 什么都不做 |
 
 **未知的 `action` 会被拒绝**，不会静默无操作 —— 那样会让针对新版本写的插件看起来「能用但没效果」。
+
+---
+
+## 入口三：`ridecpp_plugin_ui` —— 拿到真实视图
+
+声明 `{"abi": {"entry": 1, "ui": 1}}` 并导出这个符号，就能拿到编辑器的真实对象。
+
+**两个条件缺一不可**：`entries` 里必须写 `"ui": 1`（否则宿主不会去找 UI 符号），
+并且必须导出 `ridecpp_plugin_ui`（否则加载时直接拒绝）。完整的最小插件：
+
+```swift
+import AppKit
+import QuartzCore
+
+/// 告诉宿主：我实现了 entry 和 ui 两个接口。
+@_cdecl("ridecpp_plugin_entry")
+public func entry() -> UnsafePointer<CChar>? {
+    let json = #"{"abi":{"entry":1,"ui":1}}"#
+    let buffer = UnsafeMutablePointer<CChar>.allocate(capacity: json.utf8.count + 1)
+    _ = json.withCString { strcpy(buffer, $0) }
+    return UnsafePointer(buffer)
+}
+
+// 宿主传进来的上下文。字段顺序即 ABI，不要改动。
+struct PluginUIContext {
+    var window: UnsafeMutableRawPointer?      // NSWindow
+    var scrollView: UnsafeMutableRawPointer?  // NSScrollView
+    var textView: UnsafeMutableRawPointer?    // NSTextView
+    var backdrop: UnsafeMutableRawPointer?    // 编辑器背后的图层
+    var version: Int                          // 接口版本
+}
+
+@_cdecl("ridecpp_plugin_ui")
+public func ui(_ raw: UnsafeRawPointer?) -> Int32 {
+    guard let raw else { return 0 }
+    let context = raw.assumingMemoryBound(to: PluginUIContext.self).pointee
+    guard let pointer = context.backdrop else { return 0 }
+    let backdrop = Unmanaged<NSView>.fromOpaque(pointer).takeUnretainedValue()
+
+    // 换壁纸：给背景图层加一张图或一个渐变
+    backdrop.wantsLayer = true
+    let gradient = CAGradientLayer()
+    gradient.colors = [NSColor.black.cgColor, NSColor.purple.cgColor]
+    gradient.frame = backdrop.bounds
+    backdrop.layer?.addSublayer(gradient)
+    backdrop.isHidden = false
+    return 1   // 返回非 0 表示挂载成功
+}
+
+@_cdecl("ridecpp_plugin_ui_teardown")
+public func teardown() {
+    // 可选。插件被卸载时调用，用来清理自己加的东西。
+}
+```
+
+**返回 1** = 挂上了，宿主会把你写进 backdrop 的东西留在屏幕上。
+**返回 0** = 什么也没做。
+
+`backdrop` 是一个 `NSView` 图层，位于文字下方。用它画背景时宿主会自动把
+文本视图和滚动视图设成透明，文字就能透出你的背景。
+
+**注意指针的有效期**：只在这次调用期间有效。要长期持有某个对象，自己 `retain`，
+并在 `teardown` 里释放。
 
 ---
 
@@ -355,14 +488,14 @@ let buffer = UnsafeMutablePointer<CChar>.allocate(capacity: n)
 仓库里有一个可编译的完整例子：
 
 ```
-Resources/Docs/plugin-example/
+Examples/plugins/hello/
 ├── main.swift     两个命令：转大写、数字数
 ├── plugin.json
 └── build.sh       一条命令编译
 ```
 
 ```bash
-cd Resources/Docs/plugin-example && ./build.sh
+cd Examples/plugins/hello && ./build.sh
 ```
 
 ---

@@ -1,0 +1,14 @@
+{
+  "id": "com.ridecpp.midnight",
+  "name": "Midnight",
+  "version": "1.0.0",
+  "author": "RideCPP",
+  "description": "A complete dark palette: 21 colours covering syntax, gutter and diagnostics.",
+  "repository": "https://github.com/JiangWanZhengChouYv/RideCPP",
+  "entry": "midnight",
+  "download": {
+    "url": "https://github.com/JiangWanZhengChouYv/RideCPP/releases/download/plugin-midnight-1.0.0/midnight.zip",
+    "sha256": "b73aaa2929eff970f6954a8707eabbd6b8a1dd72a5d2887a65e492311049336d"
+  },
+  "capabilities": ["theme"]
+}

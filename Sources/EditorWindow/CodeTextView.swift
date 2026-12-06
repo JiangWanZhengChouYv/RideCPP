@@ -223,7 +223,7 @@ public final class CodeTextView: NSTextView {
             // Type-through: move the caret over the character already there.
             setSelectedRange(EditPlanner.clampRange(outcome.selection, in: self.string))
             scrollRangeToVisible(selectedRange())
-            onSelectionChange?()
+            withoutClosingCompletions { onSelectionChange?() }
             return
         }
         apply(outcome)
@@ -423,6 +423,21 @@ public final class CodeTextView: NSTextView {
         completionPanel?.dismiss()
         completionRange = nil
         activeCompletionPrefix = ""
+    }
+
+    /// Whether the caret moving should close the list.
+    ///
+    /// Typing moves the caret too, and that is exactly when the list should stay open —
+    /// so the flag set by the edit path is what distinguishes the two.
+    var shouldCloseCompletionsOnCaretMove: Bool {
+        isShowingCompletions && caretAdjustmentDepth == 0
+    }
+
+    /// Runs `body` with caret moves treated as part of an edit.
+    func withoutClosingCompletions(_ body: () -> Void) {
+        caretAdjustmentDepth += 1
+        defer { caretAdjustmentDepth -= 1 }
+        body()
     }
 
     /// Routes navigation keys while the list is open. Returns true when the key
@@ -930,6 +945,13 @@ public final class CodeTextView: NSTextView {
     public var onDocumentRevisionChanged: (() -> Void)?
     /// Called when the caret moves or text changes, to refresh the parameter hint.
     public var onSignatureQuery: (() -> Void)?
+    /// Depth of edits currently moving the caret.
+    ///
+    /// `setSelectedRanges` fires for every caret change, including the ones an edit
+    /// makes itself; this counter lets the completion logic tell those apart from the
+    /// user clicking away. A counter rather than a flag because an edit may set the
+    /// caret more than once.
+    private var caretAdjustmentDepth = 0
     /// Called when the user presses F2 to rename the symbol under the caret.
     public var onRenameRequest: (() -> Void)?
     /// Called when the inlay labels should be refreshed (edit or scroll).
@@ -1018,6 +1040,13 @@ public final class CodeTextView: NSTextView {
     /// Applies a planner outcome through the standard text-system path so undo,
     /// notifications and layout invalidation all behave natively.
     private func apply(_ outcome: EditOutcome) {
+        // The caret moves from inside here, and `setSelectedRanges` reports that as a
+        // selection change. Without this the completion list closed on the very
+        // keystroke that opened it.
+        withoutClosingCompletions { applyWhileEditing(outcome) }
+    }
+
+    private func applyWhileEditing(_ outcome: EditOutcome) {
         guard outcome.changed else {
             setSelectedRange(EditPlanner.clampRange(outcome.selection, in: string))
             onSelectionChange?()

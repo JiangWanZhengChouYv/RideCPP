@@ -59,10 +59,18 @@ public final class EditorEngine {
         }
         // (kept for programmatic edits that bypass the responder chain)
         textView.onSelectionChange = { [weak self] in
-            self?.ruler.needsDisplay = true
-            self?.onCaretChange?()
+            guard let self else { return }
+            self.ruler.needsDisplay = true
+            self.onCaretChange?()
             // Moving into a different argument changes which parameter is active.
-            self?.textView.onSignatureQuery?()
+            self.textView.onSignatureQuery?()
+            // Clicking or arrow-keying away must close the completion list; leaving it
+            // floating next to a caret it no longer describes is worse than closing it.
+            // Typing also moves the caret, and the edit path flags that so this does
+            // not dismiss the list the keystroke just opened.
+            if self.textView.shouldCloseCompletionsOnCaretMove {
+                self.textView.hideCompletions()
+            }
         }
         // Temporary attributes hold resolved colours, so a light/dark switch has
         // to rebuild them or the editor keeps the previous palette.
