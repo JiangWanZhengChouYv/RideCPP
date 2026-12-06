@@ -177,6 +177,26 @@ final class SelfTestRunner {
         try? await Task.sleep(nanoseconds: 300_000_000)
         snapshot(named: "completion-popup")
 
+        // 5b-ii. Typing keeps the list open; moving the caret closes it.
+        //
+        // Both go through `setSelectedRanges`, so the host has to tell an edit's own
+        // caret move from the user clicking away. The first version could not, and the
+        // list closed on the keystroke that opened it.
+        textView.showCompletions(nil)
+        let openedManually = textView.isShowingCompletions
+        textView.insertText("n", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        let survivedTyping = textView.isShowingCompletions
+        if survivedTyping {
+            textView.setSelectedRange(NSRange(location: 0, length: 0))
+            textView.onSelectionChange?()
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        let closedAfterMoving = !textView.isShowingCompletions
+        record("completion-closes-on-caret-move",
+               survivedTyping && closedAfterMoving,
+               "opened=\(openedManually) typing=\(survivedTyping) moved=\(closedAfterMoving)")
+
         // 5c. Vocabulary is per-document: only headers this file includes
         //     contribute, and nothing is scanned at launch.
         let documentIndex = DocumentSymbolIndex()
