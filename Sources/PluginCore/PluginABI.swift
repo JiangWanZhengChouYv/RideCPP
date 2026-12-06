@@ -37,10 +37,16 @@ public enum PluginABI {
         public let abiVersion: Int
         /// Commands the plugin contributes.
         public let commands: [Command]
+        /// Colours the plugin wants applied, when it declares any.
+        ///
+        /// Optional and additive: a plugin that omits it behaves exactly as before,
+        /// which is why this did not need an ABI version bump.
+        public let theme: PluginTheme?
 
-        public init(abiVersion: Int, commands: [Command]) {
+        public init(abiVersion: Int, commands: [Command], theme: PluginTheme? = nil) {
             self.abiVersion = abiVersion
             self.commands = commands
+            self.theme = theme
         }
     }
 
@@ -67,6 +73,7 @@ public enum PluginABI {
         case unsupportedVersion(Int)
         case missingCommands
         case malformedCommand(String)
+        case malformedTheme(String)
 
         public var message: String {
             switch self {
@@ -81,6 +88,8 @@ public enum PluginABI {
                 return PluginRuntimeStrings.text("pluginRuntime.error.missingCommands")
             case .malformedCommand(let detail):
                 return PluginRuntimeStrings.text("pluginRuntime.error.malformedCommand", detail)
+            case .malformedTheme(let detail):
+                return PluginRuntimeStrings.text("pluginRuntime.error.malformedTheme", detail)
             }
         }
     }
@@ -97,11 +106,21 @@ public enum PluginABI {
         guard version == supportedVersion else {
             return .failure(.unsupportedVersion(version))
         }
+        // The theme is read before the commands so a bad theme is reported as a bad
+        // theme, not as a missing command list.
+        let theme: PluginTheme?
+        switch PluginTheme.parse(root["theme"]) {
+        case .success(let parsed):
+            theme = parsed
+        case .failure(let failure):
+            return .failure(.malformedTheme(failure.message))
+        }
+
         guard let rawCommands = root["commands"] as? [[String: Any]] else {
             // A plugin may legitimately contribute nothing; that is an empty array,
             // not a missing key. Treat missing as empty so a theme-only plugin is
             // not rejected for having no commands.
-            return .success(Descriptor(abiVersion: version, commands: []))
+            return .success(Descriptor(abiVersion: version, commands: [], theme: theme))
         }
         var commands: [Command] = []
         var seen = Set<String>()
@@ -119,7 +138,7 @@ public enum PluginABI {
             commands.append(Command(id: id, title: title,
                                     shortcut: (shortcut?.isEmpty ?? true) ? nil : shortcut))
         }
-        return .success(Descriptor(abiVersion: version, commands: commands))
+        return .success(Descriptor(abiVersion: version, commands: commands, theme: theme))
     }
 }
 

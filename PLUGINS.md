@@ -92,9 +92,107 @@ cp upper.dylib plugin.json ~/Library/Application\ Support/RideCPP/Plugins/com.ex
 | `commands[].id` | 是 | 插件内唯一，建议用短横线小写 |
 | `commands[].title` | 是 | 菜单上显示的文字 |
 | `commands[].shortcut` | 否 | 预留给快捷键功能，目前不生效 |
+| `theme` | 否 | 配色，见下一节 |
 
 **声明了 `commands` 就必须导出 `ridecpp_plugin_command`。** 缺了会在加载时拒绝，
 而不是等你点菜单才报错 —— 点开没反应比明确报错更糟。
+
+---
+
+## 配色：插件唯一能影响的 UI
+
+在 `ridecpp_plugin_entry` 的回复里加一个 `theme` 对象，就能改编辑器的颜色：
+
+```json
+{
+  "abi": 1,
+  "theme": {
+    "background": "#1E1E1E",
+    "plain": "#D4D4D4",
+    "keyword": "#C586C0",
+    "string": "#CE9178",
+    "comment": "#6A9955"
+  }
+}
+```
+
+**用 `#RRGGBB` 格式。** 只支持这一种：`#RGB`、带透明度的 8 位写法、颜色名字
+都会被判为非法。
+
+### 这是能力的边界，请别误解
+
+| 能做 | 不能做 |
+|---|---|
+| 改编辑器里已有的颜色 | 加新面板、新按钮 |
+| 改语法高亮、背景、行号、查找高亮 | 改窗口布局、字体、字号 |
+| 让现有界面换个样子 | 改菜单、加菜单项（那是 `commands`） |
+
+**插件目前无法改变 UI 结构**，只能重新上色。想要布局级扩展需要另一套 ABI，现在没有。
+
+### 可用的颜色名
+
+| 名字 | 用途 |
+|---|---|
+| `background` | 编辑器背景 |
+| `plain` | 普通文字 / 标识符 |
+| `selection` | 选中背景 |
+| `currentLine` | 当前行高亮 |
+| `cursor` | 光标 |
+| `keyword` `type` `number` `string` `comment` `preprocessor` `punctuation` | 语法着色 |
+| `inlayHint` | 灰字标签（`name:` 那种） |
+| `findMatch` `findCurrentMatch` | 查找命中 / 当前命中 |
+| `errorText` `warningText` | 错误 / 警告文字色 |
+| `lineNumber` `lineNumberActive` | 行号 / 当前行号 |
+| `lineNumberBackground` `lineNumberSeparator` | 行号栏背景 / 分隔线 |
+
+**只写要改的**。没写的用内置颜色，所以一个只有三行的小主题也能用。
+
+### 校验规则
+
+- **一个颜色写错，整个 `theme` 都不生效** —— 不会只用对的那部分。
+  混着用会让界面一半是插件的色、一半是默认色，而且你没法判断错在哪
+- **不认识的颜色名会被忽略**，其余照常生效。这样针对新版本写的主题在旧版本上
+  也能用
+- **没写 `theme` 的插件行为完全不变**。老插件不需要任何修改
+
+### 最小可编译示例
+
+一个只有配色的插件，不需要命令：
+
+```swift
+import Foundation
+
+private func copyOut(_ text: String) -> UnsafePointer<CChar>? {
+    let buffer = UnsafeMutablePointer<CChar>.allocate(capacity: text.utf8.count + 1)
+    _ = text.withCString { strcpy(buffer, $0) }
+    return UnsafePointer(buffer)
+}
+
+@_cdecl("ridecpp_plugin_entry")
+public func entry() -> UnsafePointer<CChar>? {
+    copyOut("""
+    {
+      "abi": 1,
+      "theme": {
+        "background": "#1E1E1E",
+        "plain": "#D4D4D4",
+        "keyword": "#C586C0",
+        "string": "#CE9178",
+        "comment": "#6A9955"
+      }
+    }
+    """)
+}
+```
+
+```bash
+xcrun swiftc -emit-library -module-name midnight -O theme.swift -o midnight.dylib
+```
+
+> 没有 `commands`，所以**不需要**导出 `ridecpp_plugin_command`。
+
+装上后在 **设置 → 插件** 里点「应用配色」。同一时间只能有一个配色生效 ——
+它们是完整调色板，叠两个会得到谁都没想到的混合色。
 
 ---
 

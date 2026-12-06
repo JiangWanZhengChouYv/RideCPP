@@ -26,6 +26,10 @@ final class PluginCenter: ObservableObject {
     @Published private(set) var loadFailures: [String: String] = [:]
     /// Commands each loaded plugin contributes, per id.
     @Published private(set) var pluginCommands: [String: [PluginABI.Command]] = [:]
+    /// Theme each loaded plugin declares, by plugin id.
+    @Published private(set) var pluginThemes: [String: PluginTheme] = [:]
+    /// Plugin whose theme is currently applied, if any.
+    @Published private(set) var activeThemePluginID: String?
     /// Loaded plugins, kept alive so their libraries stay resident.
     private var activePlugins: [PluginLoader.LoadedPlugin] = []
 
@@ -58,6 +62,9 @@ final class PluginCenter: ObservableObject {
             setEnabled: { entry, enabled in self.setEnabled(enabled, for: entry, settings: settings) })
         loadFailures = Dictionary(uniqueKeysWithValues: outcome.failed.map { ($0.id, $0.failure ?? "") })
         pluginCommands = Dictionary(uniqueKeysWithValues: outcome.loaded.map { ($0.id, $0.commands) })
+        pluginThemes = Dictionary(uniqueKeysWithValues: outcome.loaded.compactMap { report in
+            report.theme.map { (report.id, $0) }
+        })
         // The old handles are released here; the new ones stay for the app's lifetime.
         activePlugins = []
         if !outcome.disabled.isEmpty {
@@ -153,6 +160,33 @@ final class PluginCenter: ObservableObject {
         }
     }
 
+    /// Reloads one plugin's code without restarting the app.
+    ///
+    /// The library is mapped as a fresh image, so edits to the dylib take effect
+    /// immediately. The previous image stays resident — a Swift dylib cannot be
+    /// unmapped safely — which costs memory but cannot corrupt anything.
+    @discardableResult
+    func reload(pluginID: String) -> Bool {
+        guard let entry = entries.first(where: { $0.manifest?.id == pluginID }),
+              let manifest = entry.manifest else { return false }
+        let module = manifest.entryModuleName ?? entry.directory.lastPathComponent
+        switch PluginLoader().load(id: pluginID, directory: entry.directory, entry: module) {
+        case .success(let plugin):
+            // Replace only this plugin's handle; the others keep working.
+            activePlugins.removeAll { $0.id == pluginID }
+            activePlugins.append(plugin)
+            pluginCommands[pluginID] = plugin.descriptor.commands
+            pluginThemes[pluginID] = plugin.descriptor.theme
+            loadFailures.removeValue(forKey: pluginID)
+            objectWillChange.send()
+            return true
+        case .failure(let failure):
+            loadFailures[pluginID] = failure.message
+            objectWillChange.send()
+            return false
+        }
+    }
+
     /// The live handle for a loaded plugin.
     func loadedPlugin(id: String) -> PluginLoader.LoadedPlugin? {
         activePlugins.first { $0.id == id }
@@ -165,6 +199,16 @@ final class PluginCenter: ObservableObject {
                 PluginCommandItem(pluginID: plugin.id, pluginName: plugin.id, command: $0)
             }
         }
+    }
+
+    /// Applies or clears a plugin's theme.
+    ///
+    /// nil clears whatever is active and restores the built-in palette. Only one
+    /// plugin theme can be active at a time: they are complete palettes, so layering
+    /// two would produce a mixture neither author designed.
+    func setTheme(_ theme: PluginTheme?, from pluginID: String?) {
+        PluginThemeApplier.apply(theme)
+        activeThemePluginID = theme == nil ? nil : pluginID
     }
 
     /// Feeds a fixed catalogue in, for the self-test.
@@ -444,6 +488,8 @@ struct PluginsPane: View {
                         Text(L10n.t("plugins.installed"))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
+                        Button(L10n.t("plugins.reload")) { reload(entry) }
+                            .controlSize(.small)
                         Button(L10n.t("plugins.uninstall")) { uninstall(entry) }
                             .controlSize(.small)
                     }
@@ -454,6 +500,14 @@ struct PluginsPane: View {
             }
         }
         .padding(.vertical, 3)
+    }
+
+    /// Reloads a plugin so a rebuilt dylib takes effect immediately.
+    private func reload(_ entry: PluginIndexEntry) {
+        let ok = center.reload(pluginID: entry.id)
+        statusMessage = ok
+            ? L10n.t("plugins.reload.done", entry.name)
+            : L10n.t("plugins.reload.failed")
     }
 
     /// Confirms, then removes the plugin's folder.
@@ -514,6 +568,9 @@ struct PluginsPane: View {
                     if let commands = center.pluginCommands[manifest.id], !commands.isEmpty {
                         commandButtons(commands, pluginID: manifest.id)
                     }
+                    if let theme = center.pluginThemes[manifest.id], !theme.colors.isEmpty {
+                        themeRow(theme, pluginID: manifest.id)
+                    }
                     if let failure = center.loadFailures[manifest.id] {
                         Text(L10n.t("plugins.disabledAfterFailure", failure))
                             .font(.callout)
@@ -558,6 +615,25 @@ struct PluginsPane: View {
                     .foregroundStyle(.tertiary)
             }
         }
+    }
+
+    /// Offers to apply or clear this plugin's colours.
+    ///
+    /// Stated as what it does — colour only — because a plugin cannot move a panel,
+    /// change a font or alter the window layout, and a user reading "theme" might
+    /// expect it to.
+    private func themeRow(_ theme: PluginTheme, pluginID: String) -> some View {
+        let isActive = center.activeThemePluginID == pluginID
+        return HStack(spacing: 6) {
+            Button(isActive ? L10n.t("plugins.theme.clear") : L10n.t("plugins.theme.apply")) {
+                center.setTheme(isActive ? nil : theme, from: pluginID)
+            }
+            .controlSize(.small)
+            Text(L10n.t("plugins.theme.count", theme.colors.count))
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.top, 2)
     }
 
     /// Runs one of a plugin's commands against the current document.

@@ -306,3 +306,15 @@
 "plugins.uninstall.failed" = "无法删除插件：%@";
 "common.cancel" = "取消";
 "plugins.menu.openSettings" = "管理插件…";
+"plugins.reload" = "重载";
+"plugins.reload.done" = "已重载「%@」，新代码已生效。";
+"plugins.reload.failed" = "重载失败。";
+
+/* 插件配色 */
+"pluginRuntime.error.malformedTheme" = "插件的配色有问题：%@";
+"pluginTheme.error.notAnObject" = "theme 必须是一个「颜色名 → #RRGGBB」的对象。";
+"pluginTheme.error.malformedColor" = "颜色「%@」不是 #RRGGBB：%@";
+"plugins.theme.applied" = "已应用配色";
+"plugins.theme.count" = "%d 个颜色";
+"plugins.theme.apply" = "应用配色";
+"plugins.theme.clear" = "恢复默认配色";

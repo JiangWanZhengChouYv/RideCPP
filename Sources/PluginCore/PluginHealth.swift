@@ -16,6 +16,8 @@ public final class PluginHealth {
         public let failure: String?
         /// Commands the plugin contributes, when it loaded.
         public let commands: [PluginABI.Command]
+        /// Colours the plugin contributes, when it declares any.
+        public let theme: PluginTheme?
 
         public var isHealthy: Bool { failure == nil }
     }
@@ -63,10 +65,11 @@ public final class PluginHealth {
             switch loader.load(id: manifest.id, directory: entry.directory, entry: module) {
             case .success(let plugin):
                 loaded.append(Report(id: manifest.id, displayName: manifest.name,
-                                     failure: nil, commands: plugin.descriptor.commands))
+                                     failure: nil, commands: plugin.descriptor.commands,
+                                     theme: plugin.descriptor.theme))
             case .failure(let failure):
                 let report = Report(id: manifest.id, displayName: manifest.name,
-                                    failure: failure.message, commands: [])
+                                    failure: failure.message, commands: [], theme: nil)
                 failed.append(report)
                 setEnabled(entry, false)
                 disabled.append(manifest.id)
