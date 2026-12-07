@@ -66,7 +66,6 @@ struct AppCommands: Commands {
                 .keyboardShortcut("s", modifiers: [.command, .shift])
             Button(L10n.t("file.closeTab")) { closeTab() }
                 .keyboardShortcut("w")
-                .disabled(state.selectedDocument == nil)
         }
 
         CommandGroup(after: .appInfo) {
@@ -83,13 +82,20 @@ struct AppCommands: Commands {
             }
         }
 
+        // No `.disabled(...)` on any of these.
+        //
+        // `AppCommands` is deliberately not an observer (observing it rebuilt the whole
+        // menu on every keystroke and crashed inside `-[NSMenu itemArray]`), which means
+        // nothing here re-evaluates after the menu is built. `.disabled` therefore froze
+        // whatever was true when the menu was created — usually "no document open" — and
+        // the items stayed grey forever: every menu shortcut beeped, because AppKit had
+        // no enabled item to match. The actions themselves already guard their state and
+        // simply do nothing when there is nothing to act on.
         CommandGroup(replacing: .undoRedo) {
             Button(L10n.t("edit.undo")) { state.undo() }
                 .keyboardShortcut("z")
-                .disabled(!state.canUndo)
             Button(L10n.t("edit.redo")) { state.redo() }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
-                .disabled(!state.canRedo)
         }
 
         // Find and replace. Placed after the undo/redo group so they sit where
@@ -97,20 +103,12 @@ struct AppCommands: Commands {
         CommandGroup(after: .undoRedo) {
             Button(L10n.t("find.menu.find")) { state.showFind(replacing: false) }
                 .keyboardShortcut("f")
-                .disabled(state.selectedDocument == nil)
             Button(L10n.t("find.menu.replace")) { state.showFind(replacing: true) }
                 .keyboardShortcut("f", modifiers: [.command, .option])
-                .disabled(state.selectedDocument == nil)
-            // `state.find` is a separate ObservableObject. Reading it from inside
-            // the menu made SwiftUI rebuild menu items from a subscription it does
-            // not own, which aborted the app inside `-[NSMenu itemArray]`. The
-            // visibility is mirrored onto `AppState` so the menu reads one object.
             Button(L10n.t("find.next")) { state.findNextMatch() }
                 .keyboardShortcut("g")
-                .disabled(!state.isFindBarVisible)
             Button(L10n.t("find.previous")) { state.findPreviousMatch() }
                 .keyboardShortcut("g", modifiers: [.command, .shift])
-                .disabled(!state.isFindBarVisible)
         }
 
         // Plugin commands get their own menu so it is obvious which entries come
@@ -128,48 +126,38 @@ struct AppCommands: Commands {
                 state.selectedDocument?.engine.textView.toggleComment(nil)
             }
             .keyboardShortcut("/", modifiers: [.command])
-            .disabled(state.selectedDocument == nil)
 
             Button(L10n.t("edit.indent")) {
                 state.selectedDocument?.engine.textView.indentSelection(nil)
             }
             .keyboardShortcut("]", modifiers: [.command])
-            .disabled(state.selectedDocument == nil)
 
             Button(L10n.t("edit.outdent")) {
                 state.selectedDocument?.engine.textView.outdentSelection(nil)
             }
             .keyboardShortcut("[", modifiers: [.command])
-            .disabled(state.selectedDocument == nil)
 
             Divider()
 
             Button(L10n.t("edit.formatDocument")) { state.formatDocument() }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
-                .disabled(!state.canFormat)
         }
 
         CommandMenu(L10n.t("menu.build")) {
             Button(L10n.t("build.build")) { state.build(andRun: false) }
                 .keyboardShortcut("b")
-                .disabled(state.isBuilding || state.isRunning || state.selectedDocument == nil)
             Button(L10n.t("build.run")) { state.build(andRun: true) }
             Divider()
             Button(L10n.t("edit.goToDefinition")) { state.goToDefinition() }
                 .keyboardShortcut("d", modifiers: [.command])
-                .disabled(!state.semanticCompletionReady)
             Button(L10n.t("edit.rename")) { state.renameSymbolAtCaret() }
-                .disabled(!state.semanticCompletionReady || state.selectedDocument == nil)
             Button(L10n.t("edit.fixDiagnostic")) { state.fixDiagnosticAtCaret() }
                 .keyboardShortcut(".", modifiers: [.command, .option])
-                .disabled(!state.semanticCompletionReady || !state.canFixDiagnostic)
             Button(L10n.t("edit.complete")) { NSApp.sendAction(#selector(CodeTextView.showCompletions(_:)), to: nil, from: nil) }
                 .keyboardShortcut(" ", modifiers: .control)
                 .keyboardShortcut("r")
-                .disabled(state.isBuilding || state.isRunning || state.selectedDocument == nil)
             Button(L10n.t("build.stop")) { state.stop() }
                 .keyboardShortcut(".", modifiers: [.command])
-                .disabled(!state.isBuilding && !state.isRunning)
             Divider()
             Button(L10n.t("build.clearOutput")) { state.clearOutput() }
             Toggle(L10n.t("output.show"), isOn: Binding(
