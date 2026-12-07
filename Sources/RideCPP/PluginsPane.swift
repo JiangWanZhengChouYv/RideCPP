@@ -235,6 +235,14 @@ final class PluginCenter: ObservableObject {
         }
     }
 
+    /// Whether any loaded plugin draws into the panel strip.
+    ///
+    /// A live handle is not enough: a theme or command plugin never touches the strip, so
+    /// the panel stays closed for it.
+    var panelPluginsLoaded: Bool {
+        activePlugins.contains { $0.descriptor.providesUI }
+    }
+
     /// Whether a plugin currently has a live handle.
     func isLoaded(_ id: String) -> Bool {
         activePlugins.contains { $0.id == id }
@@ -360,6 +368,10 @@ final class PluginCenter: ObservableObject {
             // leaving it unloaded meant the switch appeared to do nothing until the
             // user found Reload — the same complaint as installing one.
             _ = load(pluginID: id)
+            // Turning it back on has to give it a view again, or the plugin is loaded with
+            // nothing on screen until the file is reopened. Detaching on the way off
+            // removed the only view it had.
+            onPluginsLoaded?()
             objectWillChange.send()
         } else {
             settings.disabledPluginIDs.insert(id)

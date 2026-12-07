@@ -12,6 +12,14 @@ extension AppState {
     /// editor out, which has not happened at the point a document opens. Attaching
     /// immediately found no container, so a plugin that wanted a panel got nothing and
     /// declined to attach — the panel never appeared.
+    /// Set after the one retry, so a missing container cannot loop.
+    private var hasRetriedPluginAttach: Bool {
+        get { Self.retriedAttach[ObjectIdentifier(self)] ?? false }
+        set { Self.retriedAttach[ObjectIdentifier(self)] = newValue }
+    }
+
+    private static var retriedAttach: [ObjectIdentifier: Bool] = [:]
+
     /// Wires the plugin centre so loading a plugin reaches documents already open.
     ///
     /// Called once at launch. Without it a plugin installed while a document is open stays
@@ -26,6 +34,18 @@ extension AppState {
     /// Gives every open document whatever the loaded plugins want to draw.
     func attachPluginUIToOpenDocuments() {
         guard ProcessInfo.processInfo.environment["RIDECPP_SELFTEST"] == nil else { return }
+        // The window may not be laid out yet; retry once on the next turn rather than
+        // attaching to a container that does not exist. One retry is enough: the layout
+        // happens when the window first appears.
+        if let document = documents.first,
+           document.engine.scrollView.enclosingEditorContainer == nil,
+           !hasRetriedPluginAttach {
+            hasRetriedPluginAttach = true
+            DispatchQueue.main.async { [weak self] in
+                self?.attachPluginUIToOpenDocuments()
+            }
+            return
+        }
         for document in documents {
             pluginCenter.attachPluginUIs(host: pluginUIHost,
                                          window: document.engine.textView.window,
@@ -36,6 +56,15 @@ extension AppState {
                 self.settings.pluginPanelWidth = width
             }
         }
+    }
+
+    /// Whether any attached plugin actually draws a panel.
+    ///
+    /// Used to show the toggle only when it would do something: a plugin that only
+    /// recolours or adds a command has no panel, and a button that does nothing is worse
+    /// than no button.
+    var hasPluginPanel: Bool {
+        pluginCenter.panelPluginsLoaded
     }
 
     /// Collapses the plugin panel, or restores it to the remembered width.

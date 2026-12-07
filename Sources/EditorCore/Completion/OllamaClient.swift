@@ -55,12 +55,36 @@ public final class OllamaClient {
 
     /// Default model when the user has not chosen one.
     ///
-    /// 0.5b: the lightest option that still completes code, and the one that
-    /// keeps the machine cool and quiet. Larger models are available in settings.
+    /// The three sizes are three answers to "how much machine do I have":
+    ///
+    /// | Model | Size | For |
+    /// |---|---|---|
+    /// | `qwen2.5-coder:0.5b` | ~400 MB | speed — cool, quiet, starts instantly |
+    /// | `qwen2.5-coder:1.5b` | ~1 GB | balance — better suggestions, still quick |
+    /// | `qwen2.5-coder:3b` | ~2 GB | quality — for a machine that can afford it |
+    ///
+    /// 0.5b is the default because the first download is what most people judge the
+    /// feature by, and a 400 MB one finishes. The others are offered once a model exists;
+    /// the picker sorts them first so the ladder is easy to see.
     public static let defaultModels = [
         "qwen2.5-coder:0.5b",
-        "qwen2.5-coder:1.5b"
+        "qwen2.5-coder:1.5b",
+        "qwen2.5-coder:3b"
     ]
+
+    /// How demanding a model is, so the picker can say what each size is for.
+    public enum Tier: Sendable {
+        case fast, balanced, quality
+    }
+
+    public static func tier(for model: String) -> Tier? {
+        let lower = model.lowercased()
+        guard lower.contains("qwen2.5-coder") else { return nil }
+        if lower.contains("0.5b") { return .fast }
+        if lower.contains("1.5b") { return .balanced }
+        if lower.contains("3b") { return .quality }
+        return nil
+    }
 
     public var config: Config
     private let session: URLSession

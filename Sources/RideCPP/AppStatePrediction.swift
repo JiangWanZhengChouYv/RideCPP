@@ -334,6 +334,10 @@ public func showFind(replacing: Bool) {
         guard ProcessInfo.processInfo.environment["RIDECPP_SELFTEST"] == nil else { return }
         wirePluginUIRefresh()
         pluginCenter.checkHealth(settings: settings)
+        // Plugins are loaded on a later turn than the window opens, so a document may
+        // already be on screen. Without this the plugin runs attached to nothing until
+        // the file is reopened.
+        attachPluginUIToOpenDocuments()
     }
 
     /// Every command the loaded plugins contribute.

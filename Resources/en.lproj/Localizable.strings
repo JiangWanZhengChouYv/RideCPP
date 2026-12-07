@@ -330,3 +330,7 @@
 "plugins.market.open" = "Browse the Marketplace…";
 "plugin.capability.ui" = "interface";
 "plugins.togglePanel" = "Show/Hide Plugin Panel";
+"model.tier.fast" = "fast";
+"model.tier.balanced" = "balanced";
+"model.tier.quality" = "best quality";
+"settings.prediction.modelHint" = "0.5b is fastest and coolest; 1.5b balances quality and speed; 3b gives the best suggestions if your Mac can afford it.";

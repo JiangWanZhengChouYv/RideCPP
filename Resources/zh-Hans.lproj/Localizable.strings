@@ -330,3 +330,7 @@
 "plugins.market.open" = "浏览插件市场…";
 "plugin.capability.ui" = "界面";
 "plugins.togglePanel" = "显示/隐藏插件面板";
+"model.tier.fast" = "快速";
+"model.tier.balanced" = "平衡";
+"model.tier.quality" = "高质量";
+"settings.prediction.modelHint" = "0.5b 最快、最省电；1.5b 质量和速度平衡；3b 建议质量最好，适合性能较好的 Mac。";

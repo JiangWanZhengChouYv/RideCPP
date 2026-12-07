@@ -4,6 +4,15 @@ import EditorCore
 
 /// Settings window, split into editor / build / formatting pages.
 struct SettingsView: View {
+    /// Localised name for a model tier.
+    private func tierLabel(_ tier: OllamaClient.Tier) -> String {
+        switch tier {
+        case .fast: return L10n.t("model.tier.fast")
+        case .balanced: return L10n.t("model.tier.balanced")
+        case .quality: return L10n.t("model.tier.quality")
+        }
+    }
+
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var state: AppState
     @State private var isPulling = false
@@ -86,9 +95,19 @@ struct SettingsView: View {
             )) {
                 ForEach(state.availableInlineModels.isEmpty ? [active] : state.availableInlineModels,
                         id: \.self) { model in
-                    Text(model).tag(model)
+                    // The size is what the choice is actually about: 0.5b for speed,
+                    // 1.5b to balance, 3b when the machine can afford it.
+                    if let tier = OllamaClient.tier(for: model) {
+                        Text("\(model) — \(tierLabel(tier))").tag(model)
+                    } else {
+                        Text(model).tag(model)
+                    }
                 }
             }
+            Text(L10n.t("settings.prediction.modelHint"))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if !isCoderModel(settings.inlineModel.isEmpty ? active : settings.inlineModel) {
                 Text(L10n.t("settings.prediction.notCoder"))
                     .font(.callout)

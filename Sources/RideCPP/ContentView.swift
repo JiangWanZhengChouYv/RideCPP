@@ -327,6 +327,19 @@ struct ContentView: View {
             .help(L10n.t("toolbar.sidebar"))
         }
 
+        // Shown only when a plugin actually draws a panel: a button that does nothing is
+        // worse than no button.
+        if state.hasPluginPanel {
+            ToolbarItem(placement: .navigation) {
+                Button {
+                    state.togglePluginPanel()
+                } label: {
+                    Label(L10n.t("plugins.togglePanel"), systemImage: "sidebar.right")
+                }
+                .help(L10n.t("plugins.togglePanel"))
+            }
+        }
+
         ToolbarItemGroup(placement: .primaryAction) {
             Button {
                 state.build(andRun: false)
