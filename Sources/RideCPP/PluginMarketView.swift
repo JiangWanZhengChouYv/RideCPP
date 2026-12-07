@@ -172,14 +172,16 @@ struct PluginMarketView: View {
     /// A real window rather than a sheet: browsing plugins is not a modal step in
     /// installing one, and a sheet would block the editor behind it.
     @MainActor
-    static func show(center: PluginCenter, settings: SettingsStore, state: AppState) {
+    static func show(center: PluginCenter, settings: SettingsStore, state: AppState,
+                     frame: NSRect? = nil) {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 600, height: 480),
+            contentRect: frame ?? NSRect(x: 0, y: 0, width: 600, height: 480),
             styleMask: [.titled, .closable, .resizable],
             backing: .buffered, defer: false)
         window.title = L10n.t("plugins.market.title")
         window.isReleasedWhenClosed = false
-        window.center()
+        // A rebuild keeps the size the user had chosen; only a first open centres it.
+        if frame == nil { window.center() }
         let view = PluginMarketView(center: center)
             .environmentObject(settings)
             .environmentObject(state)
@@ -187,10 +189,49 @@ struct PluginMarketView: View {
         window.makeKeyAndOrderFront(nil)
         // Held by the app so the window is not released while it is open.
         PluginMarketWindow.shared = window
+        PluginMarketWindow.remember { frame in
+            show(center: center, settings: settings, state: state, frame: frame)
+        }
     }
 }
 
-/// Keeps the marketplace window alive.
+/// Keeps the marketplace window alive, and rebuilds it when its contents go stale.
+///
+/// The list did not always refresh after an install: the row kept its spinner over a
+/// plugin that was already on disk, and the only way out was closing and reopening the
+/// window. Rebuilding the window is what closing and reopening does — a fresh hosting
+/// view reads the centre's state from scratch — so the install does it directly instead
+/// of asking the user to.
+@MainActor
 enum PluginMarketWindow {
-    @MainActor static var shared: NSWindow?
+    static var shared: NSWindow?
+
+    /// How to open a fresh window, captured when one was opened.
+    ///
+    /// The rebuild needs the objects the window was opened with, and the completion that
+    /// triggers it knows only the plugin centre.
+    private static var opener: ((NSRect?) -> Void)?
+
+    static func remember(_ opener: @escaping (NSRect?) -> Void) {
+        self.opener = opener
+    }
+
+    /// Closes the open window and opens a new one in its place.
+    ///
+    /// The list did not reliably refresh after an install — the row kept its spinner over
+    /// a plugin already on disk — and closing and reopening the window fixed it. This is
+    /// that, done for the user: a fresh hosting view reads the centre's state from
+    /// scratch, where an `NSHostingView` reused in place keeps its own copy.
+    static func rebuild() {
+        guard let opener, let window = shared, window.isVisible else { return }
+        let frame = window.frame
+        window.close()
+        shared = nil
+        opener(frame)
+    }
+
+    static func forget() {
+        shared = nil
+        opener = nil
+    }
 }

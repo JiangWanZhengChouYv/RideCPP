@@ -185,6 +185,10 @@ final class PluginCenter: ObservableObject {
                 // listed as installed and reported as failed to load until something
                 // else triggered a reload.
                 self.checkHealth(settings: settings)
+                // The marketplace row kept its spinner over a plugin that was already
+                // installed, and closing and reopening the window was the only thing
+                // that fixed it — so an install rebuilds the window itself.
+                PluginMarketWindow.rebuild()
             case .failure(let error):
                 self.installErrors[entry.id] = error.message
             }
