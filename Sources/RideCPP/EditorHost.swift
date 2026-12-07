@@ -46,6 +46,9 @@ final class EditorContainerView: NSView {
     /// Width the editor gives up while a plugin panel is attached.
     private(set) var pluginPanelWidth: CGFloat = 0
 
+    /// The editor's trailing constraint, swapped when the panel comes or goes.
+    private var editorTrailing: NSLayoutConstraint?
+
     override var isFlipped: Bool { true }
 
     /// A zero-sized editor is never useful, and a restored window frame can
@@ -81,19 +84,11 @@ final class EditorContainerView: NSView {
         // panel's constraint — the panel ended up with no space and the text drew over
         // it.
         if pluginPanelWidth > 0 {
-            installed?.frame = NSRect(x: 0, y: 0,
-                                      width: max(0, bounds.width - pluginPanelWidth),
-                                      height: bounds.height)
             pluginPanelHost.frame = NSRect(x: bounds.width - pluginPanelWidth, y: 0,
                                            width: pluginPanelWidth, height: bounds.height)
-            // The plugin set its view's frame from the host's bounds when the host was
-            // still zero-sized, so it has to be resized here. Autoresizing does not fire
-            // because the host's size changed outside an autoresizing pass.
             for subview in pluginPanelHost.subviews {
                 subview.frame = pluginPanelHost.bounds
             }
-        } else {
-            installed?.frame = bounds
         }
         (installed as? NSScrollView)?.tile()
     }
@@ -101,18 +96,22 @@ final class EditorContainerView: NSView {
     func install(_ view: NSView) {
         guard installed !== view else { return }
         installed?.removeFromSuperview()
-        // Laid out by frame in `layout()`, like the panel: mixing that with constraints
-        // meant every layout pass undid the other one.
-        view.translatesAutoresizingMaskIntoConstraints = true
+        // Constraints, not frames: the container is created by SwiftUI at zero size and
+        // sized afterwards, and a frame written here would be that zero — leaving a scroll
+        // view with no height, which draws nothing *and* takes no keyboard focus. Both
+        // symptoms came from this one line.
+        view.translatesAutoresizingMaskIntoConstraints = false
         view.wantsLayer = true
         view.layer?.masksToBounds = true
 
         addSubview(view)
         installed = view
-        // Give it a real size now: `layout()` only runs after this returns, and a scroll
-        // view at zero size draws nothing — the window looked empty while the document
-        // was open.
-        view.frame = bounds
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: leadingAnchor),
+            view.topAnchor.constraint(equalTo: topAnchor),
+            view.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+        applyEditorTrailing()
         layoutSubtreeIfNeeded()
         (view as? NSScrollView)?.documentView?.setFrameSize(
             NSSize(width: max(view.bounds.width, 1), height: max(((view as? NSScrollView)?.documentView?.frame.height ?? 0), view.bounds.height)))
@@ -123,6 +122,19 @@ final class EditorContainerView: NSView {
     /// The editor is constrained to the panel's leading edge, so the editor shrinks
     /// rather than being covered — a panel drawn on top of the text would hide the code
     /// the analysis is about.
+    /// Points the editor's trailing edge at the panel, or at the container when there is
+    /// no panel. Only this one constraint changes with the width.
+    private func applyEditorTrailing() {
+        guard let installed else { return }
+        editorTrailing?.isActive = false
+        let anchor = pluginPanelWidth > 0
+            ? pluginPanelHost.leadingAnchor
+            : trailingAnchor
+        let constraint = installed.trailingAnchor.constraint(equalTo: anchor)
+        constraint.isActive = true
+        editorTrailing = constraint
+    }
+
     func setPluginPanelWidth(_ width: CGFloat) {
         guard width != pluginPanelWidth else { return }
         pluginPanelWidth = width
@@ -131,9 +143,7 @@ final class EditorContainerView: NSView {
         } else {
             pluginPanelHost.removeFromSuperview()
         }
-        // Lay out directly rather than marking dirty: the panel appears while the window
-        // is already on screen, and a dirty flag only takes effect on the next run loop
-        // turn, which left the strip allocated but empty for a frame.
+        applyEditorTrailing()
         needsLayout = true
         layout()
         (installed as? NSScrollView)?.tile()

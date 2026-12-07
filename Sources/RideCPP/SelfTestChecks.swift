@@ -471,6 +471,9 @@ extension SelfTestRunner {
         let hosted = checkEditorUnderSwiftUIHost()
         record("editor-draws-under-swiftui", hosted.ok, hosted.detail)
 
+        let findBar = checkFindBarOpens()
+        record("find-bar-opens", findBar.ok, findBar.detail)
+
         let layout = checkPluginPanelLayout()
         record("plugin-panel-gets-space", layout.ok, layout.detail)
         let release = checkPluginPanelRelease()
