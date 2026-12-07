@@ -5,6 +5,7 @@ import PluginCore
 import PluginUI
 
 extension AppState {
+
     /// Attaches plugin UI to a document once its editor has a real view hierarchy.
     ///
     /// Deferred by one run loop turn rather than called here: the editor's scroll view is
@@ -27,13 +28,18 @@ extension AppState {
     /// opens.
     func wirePluginUIRefresh() {
         pluginCenter.onPluginsLoaded = { [weak self] in
-            self?.attachPluginUIToOpenDocuments()
+            guard let self else { return }
+            self.pluginPanelAvailable = self.pluginCenter.panelPluginsLoaded
+            self.attachPluginUIToOpenDocuments()
         }
     }
 
     /// Gives every open document whatever the loaded plugins want to draw.
     func attachPluginUIToOpenDocuments() {
         guard ProcessInfo.processInfo.environment["RIDECPP_SELFTEST"] == nil else { return }
+        // Announced before attaching: the toolbar decides whether to offer the panel
+        // toggle from this, and plugins load on a later turn than the toolbar is built.
+        pluginPanelAvailable = pluginCenter.panelPluginsLoaded
         // The window may not be laid out yet; retry once on the next turn rather than
         // attaching to a container that does not exist. One retry is enough: the layout
         // happens when the window first appears.
@@ -63,8 +69,13 @@ extension AppState {
     /// Used to show the toggle only when it would do something: a plugin that only
     /// recolours or adds a command has no panel, and a button that does nothing is worse
     /// than no button.
-    var hasPluginPanel: Bool {
-        pluginCenter.panelPluginsLoaded
+    /// Whether the panel button should be usable.
+    ///
+    /// Reads through the centre, which publishes: the toolbar re-reads this whenever the
+    /// centre changes, so a plugin loaded after the window appears still turns the button
+    /// on.
+    var isPluginPanelAvailable: Bool {
+        pluginPanelAvailable
     }
 
     /// Collapses the plugin panel, or restores it to the remembered width.

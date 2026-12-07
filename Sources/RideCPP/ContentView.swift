@@ -327,17 +327,24 @@ struct ContentView: View {
             .help(L10n.t("toolbar.sidebar"))
         }
 
-        // Shown only when a plugin actually draws a panel: a button that does nothing is
-        // worse than no button.
-        if state.hasPluginPanel {
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    state.togglePluginPanel()
-                } label: {
-                    Label(L10n.t("plugins.togglePanel"), systemImage: "sidebar.right")
-                }
-                .help(L10n.t("plugins.togglePanel"))
+        // Always in the toolbar, never inside an `if`.
+        //
+        // A conditionally inserted `ToolbarItem` is not reliably added when the condition
+        // becomes true later: the toolbar is built with the window, and plugin loading
+        // happens on a later turn. The button was simply absent. It is shown or hidden by
+        // `isPluginPanelAvailable` instead, which the view re-reads.
+        ToolbarItem(placement: .navigation) {
+            Button {
+                state.togglePluginPanel()
+            } label: {
+                Label(L10n.t("plugins.togglePanel"), systemImage: "sidebar.right")
             }
+            .help(L10n.t("plugins.togglePanel"))
+            // Not hidden with a conditional: see above. Fully transparent and disabled
+            // keeps the toolbar layout stable whatever the plugin state.
+            .opacity(state.isPluginPanelAvailable ? 1 : 0)
+            .disabled(!state.isPluginPanelAvailable)
+            .disabled(!state.isPluginPanelAvailable)
         }
 
         ToolbarItemGroup(placement: .primaryAction) {

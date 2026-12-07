@@ -32,9 +32,11 @@ public final class AppState: ObservableObject {
     @Published public private(set) var selectedSymbolName: String?
     /// "Ln 12, Col 5" indicator.
     @Published public private(set) var caretPositionText = "Ln 1, Col 1"
+    /// Whether a loaded plugin draws a panel; the toolbar cannot observe the plugin
+    /// centre, so this mirrors it.
+    @Published public var pluginPanelAvailable = false
     @Published public private(set) var canUndo = false
     @Published public private(set) var canRedo = false
-    /// Statistics of the most recent program run, kept for the status bar/tests.
     @Published public private(set) var lastRunDuration: TimeInterval = 0
     @Published public private(set) var lastRunCPUTime: TimeInterval = 0
     @Published public var lastRunPeakMemoryBytes: UInt64?
