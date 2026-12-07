@@ -11,6 +11,7 @@ import PluginUI
 @MainActor
 public final class PluginUIHost {
 
+
     /// What one plugin attached, so teardown can undo it.
     private struct Attachment {
         let teardown: PluginUIABI.TeardownFunction?
@@ -40,12 +41,26 @@ public final class PluginUIHost {
         let backdrop = backdrops[key] ?? makeBackdrop(for: engine)
         backdrops[key] = backdrop
 
+        // The panel host is the editor container's reserved strip, not the window or the
+        // scroll view: those belong to the editor, and a plugin adding to them broke the
+        // text layout badly enough that the code stopped drawing.
+        let container = engine.scrollView.enclosingEditorContainer
+        let panelHost = container?.pluginPanelHost
         let attachment = PluginUIABI.Attachment(
             window: window,
             scrollView: engine.scrollView,
             textView: engine.textView,
-            backdrop: backdrop)
+            backdrop: backdrop,
+            panelHost: panelHost)
         let attached = attachment.withContext { entry($0) } != 0
+        // The width is decided after the call, not before: a plugin that declines to
+        // attach must not leave the editor 240 points narrower for nothing.
+        if attached, let container {
+            // A plugin that put something in the strip gets the space; one that did not
+            // is asking for a backdrop or a colour only.
+            let wanted = panelHost?.subviews.isEmpty == false
+            container.setPluginPanelWidth(wanted ? 240 : 0)
+        }
         guard attached else { return false }
         detach(pluginID: plugin.id)
         attachments[plugin.id] = Attachment(teardown: teardown, backdrop: backdrop)

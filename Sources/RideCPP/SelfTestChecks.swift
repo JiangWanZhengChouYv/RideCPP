@@ -463,6 +463,11 @@ extension SelfTestRunner {
         record("plugins-pane-renders", snapshotPluginsPane(), "snapshot=ridecpp-plugins.png")
         record("marketplace-window-renders", snapshotMarketplace(), "snapshot=ridecpp-market.png")
 
+        let layout = checkPluginPanelLayout()
+        record("plugin-panel-gets-space", layout.ok, layout.detail)
+        let release = checkPluginPanelRelease()
+        record("plugin-panel-gives-space-back", release.ok, release.detail)
+
         // The runtime: a real dylib is compiled, loaded and asked for its commands.
         let runtime = checkPluginRuntime()
         record("plugin-runtime-loads-dylib", runtime.ok, runtime.detail)

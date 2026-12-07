@@ -516,11 +516,7 @@ func nearestPendingDiagnostic(in textView: CodeTextView,
             provider.syncDocument(text: document.text, fileURL: document.semanticURL)
             wireHoverAndNavigation(document, provider: provider)
             wireSignatureHint(document, provider: provider)
-            // A plugin that draws a background or adds a view needs a document to
-            // attach to, and there is none at launch; this is the first moment one
-            // exists.
-            pluginCenter.attachPluginUIs(host: pluginUIHost, window: document.engine.textView.window,
-                                         engine: document.engine)
+            attachPluginUILater(to: document)
             wireInlayHints(document, provider: provider)
             // Ask once on open: the hook otherwise only fires on an edit, so a
             // freshly opened file showed no labels until the first keystroke.

@@ -18,7 +18,11 @@ import AppKit
 public enum PluginUIABI {
 
     /// Version of this interface, independent of the others.
-    public static let version = 1
+    ///
+    /// 2 adds `panelHost` to the context. The field was appended, but `version` now sits
+    /// after it, so a plugin built for version 1 would read the version from the wrong
+    /// offset — hence a new version rather than a silent addition.
+    public static let version = 2
 
     /// The context handed to a plugin's UI entry point.
     ///
@@ -36,16 +40,23 @@ public enum PluginUIABI {
         public var textView: UnsafeMutableRawPointer?
         /// The view that draws behind the editor, for a background image.
         public var backdrop: UnsafeMutableRawPointer?
+        /// An empty view beside the editor, sized by the host, for a panel.
+        ///
+        /// Add subviews here rather than to `window` or `scrollView`. Those are the
+        /// editor's own views: adding to the scroll view broke its layout and the text
+        /// stopped drawing entirely, which looked like the app had lost the file.
+        public var panelHost: UnsafeMutableRawPointer?
         /// Version of the interface this context was built for.
         public var version: Int
 
         public init(window: UnsafeMutableRawPointer?, scrollView: UnsafeMutableRawPointer?,
                     textView: UnsafeMutableRawPointer?, backdrop: UnsafeMutableRawPointer?,
-                    version: Int) {
+                    panelHost: UnsafeMutableRawPointer?, version: Int) {
             self.window = window
             self.scrollView = scrollView
             self.textView = textView
             self.backdrop = backdrop
+            self.panelHost = panelHost
             self.version = version
         }
     }
@@ -80,13 +91,17 @@ public extension PluginUIABI {
         public let textView: NSTextView?
         /// A layer-backed view placed behind the editor for background images.
         public let backdrop: BackdropView?
+        /// An empty view beside the editor for a plugin's own panel.
+        public let panelHost: NSView?
 
         public init(window: NSWindow?, scrollView: NSScrollView?,
-                    textView: NSTextView?, backdrop: BackdropView?) {
+                    textView: NSTextView?, backdrop: BackdropView?,
+                    panelHost: NSView? = nil) {
             self.window = window
             self.scrollView = scrollView
             self.textView = textView
             self.backdrop = backdrop
+            self.panelHost = panelHost
         }
 
         /// Runs `body` with a context whose pointers refer to these objects.
@@ -99,6 +114,7 @@ public extension PluginUIABI {
                 scrollView: scrollView.map { Unmanaged.passUnretained($0).toOpaque() },
                 textView: textView.map { Unmanaged.passUnretained($0).toOpaque() },
                 backdrop: backdrop.map { Unmanaged.passUnretained($0).toOpaque() },
+                panelHost: panelHost.map { Unmanaged.passUnretained($0).toOpaque() },
                 version: PluginUIABI.version)
             return withUnsafePointer(to: &context) { body(UnsafeRawPointer($0)) }
         }
