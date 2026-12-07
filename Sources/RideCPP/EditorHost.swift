@@ -109,6 +109,10 @@ final class EditorContainerView: NSView {
 
         addSubview(view)
         installed = view
+        // Give it a real size now: `layout()` only runs after this returns, and a scroll
+        // view at zero size draws nothing — the window looked empty while the document
+        // was open.
+        view.frame = bounds
         layoutSubtreeIfNeeded()
         (view as? NSScrollView)?.documentView?.setFrameSize(
             NSSize(width: max(view.bounds.width, 1), height: max(((view as? NSScrollView)?.documentView?.frame.height ?? 0), view.bounds.height)))

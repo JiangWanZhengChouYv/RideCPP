@@ -463,6 +463,14 @@ extension SelfTestRunner {
         record("plugins-pane-renders", snapshotPluginsPane(), "snapshot=ridecpp-plugins.png")
         record("marketplace-window-renders", snapshotMarketplace(), "snapshot=ridecpp-market.png")
 
+        // The editor inside the SwiftUI container, which no other check covers.
+        let inContainer = checkEditorInContainer()
+        record("editor-draws-in-container", inContainer.ok, inContainer.detail)
+        let readable = checkEditorTextReadableInContainer()
+        record("editor-text-readable-in-container", readable.ok, readable.detail)
+        let hosted = checkEditorUnderSwiftUIHost()
+        record("editor-draws-under-swiftui", hosted.ok, hosted.detail)
+
         let layout = checkPluginPanelLayout()
         record("plugin-panel-gets-space", layout.ok, layout.detail)
         let release = checkPluginPanelRelease()
