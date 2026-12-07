@@ -59,8 +59,8 @@ public final class PluginUIHost {
             // A plugin that put something in the strip gets the space; one that did not
             // is asking for a backdrop or a colour only.
             let wanted = panelHost?.subviews.isEmpty == false
-            container.setPluginPanelWidth(wanted ? 240 : 0)
-        }
+                container.setPluginPanelWidth(wanted ? 240 : 0)
+            }
         guard attached else { return false }
         detach(pluginID: plugin.id)
         attachments[plugin.id] = Attachment(teardown: teardown, backdrop: backdrop)

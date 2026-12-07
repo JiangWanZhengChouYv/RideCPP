@@ -131,8 +131,11 @@ final class EditorContainerView: NSView {
         } else {
             pluginPanelHost.removeFromSuperview()
         }
+        // Lay out directly rather than marking dirty: the panel appears while the window
+        // is already on screen, and a dirty flag only takes effect on the next run loop
+        // turn, which left the strip allocated but empty for a frame.
         needsLayout = true
-        layoutSubtreeIfNeeded()
+        layout()
         (installed as? NSScrollView)?.tile()
     }
 
