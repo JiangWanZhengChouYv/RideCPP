@@ -46,6 +46,20 @@ final class EditorContainerView: NSView {
     /// Width the editor gives up while a plugin panel is attached.
     private(set) var pluginPanelWidth: CGFloat = 0
 
+    /// The draggable edge between the editor and the panel.
+    private(set) lazy var pluginPanelDivider: PluginPanelDivider = {
+        let divider = PluginPanelDivider(frame: .zero)
+        divider.onDrag = { [weak self] width in
+            guard let self else { return }
+            self.setPluginPanelWidth(width)
+            self.onPluginPanelWidthChanged?(width)
+        }
+        return divider
+    }()
+
+    /// Notified when the user drags the panel to a new width, so it can be remembered.
+    var onPluginPanelWidthChanged: ((CGFloat) -> Void)?
+
     /// The editor's trailing constraint, swapped when the panel comes or goes.
     private var editorTrailing: NSLayoutConstraint?
 
@@ -86,6 +100,9 @@ final class EditorContainerView: NSView {
         if pluginPanelWidth > 0 {
             pluginPanelHost.frame = NSRect(x: bounds.width - pluginPanelWidth, y: 0,
                                            width: pluginPanelWidth, height: bounds.height)
+            // Drawn on top of the panel's edge, wide enough to grab.
+            pluginPanelDivider.frame = NSRect(x: bounds.width - pluginPanelWidth - 3, y: 0,
+                                              width: 4, height: bounds.height)
             for subview in pluginPanelHost.subviews {
                 subview.frame = pluginPanelHost.bounds
             }
@@ -140,8 +157,10 @@ final class EditorContainerView: NSView {
         pluginPanelWidth = width
         if width > 0 {
             if pluginPanelHost.superview !== self { addSubview(pluginPanelHost) }
+            if pluginPanelDivider.superview !== self { addSubview(pluginPanelDivider) }
         } else {
             pluginPanelHost.removeFromSuperview()
+            pluginPanelDivider.removeFromSuperview()
         }
         applyEditorTrailing()
         needsLayout = true

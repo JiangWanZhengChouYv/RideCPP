@@ -332,6 +332,7 @@ public func showFind(replacing: Bool) {
         // during that produced a crash with no relation to the plugin code. The run
         // checks the runtime directly instead.
         guard ProcessInfo.processInfo.environment["RIDECPP_SELFTEST"] == nil else { return }
+        wirePluginUIRefresh()
         pluginCenter.checkHealth(settings: settings)
     }
 

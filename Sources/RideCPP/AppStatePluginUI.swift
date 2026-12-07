@@ -12,6 +12,49 @@ extension AppState {
     /// editor out, which has not happened at the point a document opens. Attaching
     /// immediately found no container, so a plugin that wanted a panel got nothing and
     /// declined to attach — the panel never appeared.
+    /// Wires the plugin centre so loading a plugin reaches documents already open.
+    ///
+    /// Called once at launch. Without it a plugin installed while a document is open stays
+    /// loaded with nothing on screen, because the only attach happens when a document
+    /// opens.
+    func wirePluginUIRefresh() {
+        pluginCenter.onPluginsLoaded = { [weak self] in
+            self?.attachPluginUIToOpenDocuments()
+        }
+    }
+
+    /// Gives every open document whatever the loaded plugins want to draw.
+    func attachPluginUIToOpenDocuments() {
+        guard ProcessInfo.processInfo.environment["RIDECPP_SELFTEST"] == nil else { return }
+        for document in documents {
+            pluginCenter.attachPluginUIs(host: pluginUIHost,
+                                         window: document.engine.textView.window,
+                                         engine: document.engine)
+            // Remember the width the user drags to, so it survives a relaunch and can be
+            // restored when the plugin attaches again.
+            document.engine.scrollView.enclosingEditorContainer?.onPluginPanelWidthChanged = { width in
+                self.settings.pluginPanelWidth = width
+            }
+        }
+    }
+
+    /// Collapses the plugin panel, or restores it to the remembered width.
+    ///
+    /// Collapsing sets the width to zero, which is what the settings stores: a user who
+    /// hid the panel does not want it back on the next launch.
+    func togglePluginPanel() {
+        let container = selectedDocument?.engine.scrollView.enclosingEditorContainer
+        guard let container else { return }
+        if container.pluginPanelWidth > 0 {
+            settings.pluginPanelWidth = 0
+            container.setPluginPanelWidth(0)
+        } else {
+            let restored = settings.lastPluginPanelWidth
+            settings.pluginPanelWidth = restored
+            container.setPluginPanelWidth(restored)
+        }
+    }
+
     func attachPluginUILater(to document: DocumentModel) {
         DispatchQueue.main.async { [weak self] in
             guard let self, self.selectedDocument === document else { return }

@@ -111,6 +111,11 @@ struct AppCommands: Commands {
                 .keyboardShortcut("g", modifiers: [.command, .shift])
         }
 
+        CommandGroup(after: .sidebar) {
+            Button(L10n.t("plugins.togglePanel")) { state.togglePluginPanel() }
+                .keyboardShortcut("0", modifiers: [.command, .option])
+        }
+
         // Plugin commands get their own menu so it is obvious which entries come
         // from outside the app.
         //

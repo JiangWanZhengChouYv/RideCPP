@@ -57,14 +57,23 @@ public final class PluginUIHost {
         // attach must not leave the editor 240 points narrower for nothing.
         if attached, let container {
             // A plugin that put something in the strip gets the space; one that did not
-            // is asking for a backdrop or a colour only.
+            // is asking for a backdrop or a colour only. The width is what the user last
+            // dragged it to, so a collapsed panel stays collapsed and a wider one stays
+            // wide.
             let wanted = panelHost?.subviews.isEmpty == false
-                container.setPluginPanelWidth(wanted ? 240 : 0)
-            }
+            container.setPluginPanelWidth(wanted ? rememberedPanelWidth() : 0)
+        }
         guard attached else { return false }
         detach(pluginID: plugin.id)
         attachments[plugin.id] = Attachment(teardown: teardown, backdrop: backdrop)
         return true
+    }
+
+    /// Width to give the panel, from the user's last drag. Zero means they collapsed it.
+    private func rememberedPanelWidth() -> CGFloat {
+        let stored = SettingsStore.shared.pluginPanelWidth
+        guard stored > 0 else { return 0 }
+        return min(max(stored, PluginPanelDivider.minimumWidth), PluginPanelDivider.maximumWidth)
     }
 
     /// Undoes whatever a plugin attached.

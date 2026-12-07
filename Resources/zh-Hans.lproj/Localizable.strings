@@ -329,3 +329,4 @@
 "plugins.market.title" = "插件市场";
 "plugins.market.open" = "浏览插件市场…";
 "plugin.capability.ui" = "界面";
+"plugins.togglePanel" = "显示/隐藏插件面板";

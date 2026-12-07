@@ -329,3 +329,4 @@
 "plugins.market.title" = "Plugin Marketplace";
 "plugins.market.open" = "Browse the Marketplace…";
 "plugin.capability.ui" = "interface";
+"plugins.togglePanel" = "Show/Hide Plugin Panel";

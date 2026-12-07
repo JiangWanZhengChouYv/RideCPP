@@ -38,6 +38,26 @@ public final class SettingsStore: ObservableObject {
     ///
     /// Stored as the *disabled* set, so a plugin that appears in the folder shows up
     /// switched on — installing it was the decision, and a second one is not needed.
+    /// Width the plugin panel had last time it was open, or 0 when collapsed.
+    ///
+    /// Zero means collapsed: the panel is a side tool, and a user who hid it does not want
+    /// it back on the next launch.
+    @Published public var pluginPanelWidth: CGFloat {
+        didSet {
+            defaults.set(Double(pluginPanelWidth), forKey: Keys.pluginPanelWidth)
+            // Remembered separately so collapsing does not forget how wide to come back.
+            if pluginPanelWidth > 0 { lastPluginPanelWidth = pluginPanelWidth }
+        }
+    }
+
+    /// The width to restore when the panel is expanded again.
+    ///
+    /// Kept apart from `pluginPanelWidth` because that one *is* the collapsed state: it is
+    /// zero when hidden, and there would be nothing left to restore from.
+    @Published public private(set) var lastPluginPanelWidth: CGFloat = 240 {
+        didSet { defaults.set(Double(lastPluginPanelWidth), forKey: Keys.pluginPanelLastWidth) }
+    }
+
     @Published public var disabledPluginIDs: Set<String> {
         didSet { defaults.set(Array(disabledPluginIDs).sorted(), forKey: Keys.disabledPluginIDs) }
     }
@@ -75,6 +95,8 @@ public final class SettingsStore: ObservableObject {
         static let inlineModel = "completion.inlineModel"
         static let inlayHintsEnabled = "editor.inlayHints"
         static let disabledPluginIDs = "plugins.disabled"
+        static let pluginPanelWidth = "plugins.panel.width"
+        static let pluginPanelLastWidth = "plugins.panel.lastWidth"
         static let showLineNumbers = "editor.showLineNumbers"
         static let compilerPath = "build.compilerPath"
         static let standard = "build.standard"
@@ -106,6 +128,10 @@ public final class SettingsStore: ObservableObject {
             Keys.inlineModel: "",
             Keys.inlayHintsEnabled: true,
             Keys.disabledPluginIDs: [String](),
+            // 240 is wide enough for the analysis panel's sentences without crowding the
+            // code; a first launch should not open it collapsed.
+            Keys.pluginPanelWidth: 240.0,
+            Keys.pluginPanelLastWidth: 240.0,
             Keys.showLineNumbers: true,
             Keys.compilerPath: discovered.first?.path ?? "/usr/bin/clang++",
             Keys.standard: "c++17",
@@ -116,6 +142,8 @@ public final class SettingsStore: ObservableObject {
             Keys.clangFormatStyle: "LLVM"
         ])
 
+        pluginPanelWidth = CGFloat(defaults.double(forKey: Keys.pluginPanelWidth))
+        lastPluginPanelWidth = CGFloat(defaults.double(forKey: Keys.pluginPanelLastWidth))
         fontSize = defaults.double(forKey: Keys.fontSize)
         indentWidth = defaults.integer(forKey: Keys.indentWidth)
         indentWithTabs = defaults.bool(forKey: Keys.indentWithTabs)

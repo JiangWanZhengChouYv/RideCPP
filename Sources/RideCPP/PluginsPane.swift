@@ -37,6 +37,13 @@ final class PluginCenter: ObservableObject {
     /// The UI host, kept so disabling a plugin can detach what it drew.
     private var pluginUI: PluginUIHost?
 
+    /// Called after plugins load, so already-open documents get the new UI.
+    ///
+    /// A plugin only draws once it is handed a view, and that happens when a document
+    /// opens. Installing while a document is open therefore left the plugin loaded with
+    /// nothing on screen until the file was reopened.
+    var onPluginsLoaded: (() -> Void)?
+
     private let installer = PluginInstaller()
     /// Index location; nil when the locator should find it on GitHub.
     ///
@@ -185,6 +192,7 @@ final class PluginCenter: ObservableObject {
                 // listed as installed and reported as failed to load until something
                 // else triggered a reload.
                 self.checkHealth(settings: settings)
+                self.onPluginsLoaded?()
                 // The marketplace row kept its spinner over a plugin that was already
                 // installed, and closing and reopening the window was the only thing
                 // that fixed it — so an install rebuilds the window itself.
