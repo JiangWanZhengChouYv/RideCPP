@@ -471,6 +471,9 @@ extension SelfTestRunner {
         let hosted = checkEditorUnderSwiftUIHost()
         record("editor-draws-under-swiftui", hosted.ok, hosted.detail)
 
+        let highlight = checkHighlightStaysInRange()
+        record("highlight-stays-in-range", highlight.ok, highlight.detail)
+
         let findBar = checkFindBarOpens()
         record("find-bar-opens", findBar.ok, findBar.detail)
 

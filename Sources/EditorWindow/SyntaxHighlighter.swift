@@ -39,7 +39,16 @@ public final class SyntaxHighlighter {
     }
 
     /// Highlights immediately (used after loading a file).
+    ///
+    /// Always on the main thread: `NSLayoutManager` is not thread-safe, and one
+    /// out-of-range `addTemporaryAttribute` corrupts it badly enough that the crash
+    /// surfaces later, in `drawRect`, on whatever thread happens to draw next — which is
+    /// how this was first seen.
     public func highlightNow() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.highlightNow() }
+            return
+        }
         pendingWork?.cancel()
         guard let textView, let layoutManager = textView.layoutManager else { return }
         let nsText = textView.string as NSString
@@ -61,6 +70,11 @@ public final class SyntaxHighlighter {
             if let container = textView.textContainer {
                 let glyphs = layoutManager.glyphRange(forBoundingRect: visible.insetBy(dx: 0, dy: -visible.height), in: container)
                 let chars = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+                // The document can change between asking for the glyph range and using
+                // it; `substring(with:)` on a stale range raises rather than returning.
+                guard chars.location >= 0, chars.location + chars.length <= nsText.length else {
+                    return
+                }
                 source = nsText.substring(with: chars)
                 applyColors(on: source, at: chars.location, layoutManager: layoutManager)
                 return
@@ -79,9 +93,16 @@ public final class SyntaxHighlighter {
             let shifted = NSRange(location: token.range.location + baseLocation, length: token.range.length)
             rangesByKind[token.kind, default: []].append(shifted)
         }
+        // Clamped against the layout manager's own text length, not the string we were
+        // handed: the document can change between reading it and applying attributes, and
+        // an out-of-range `addTemporaryAttribute` corrupts the layout manager's internal
+        // runs — the crash appeared later, in `drawRect`, on a background thread, reading
+        // an address nothing had written.
+        let limit = layoutManager.textStorage?.length ?? 0
         for (kind, ranges) in rangesByKind {
             let color = EditorTheme.color(for: kind)
-            for range in ranges {
+            for range in ranges where range.location >= 0 && range.length > 0 {
+                guard range.location + range.length <= limit else { continue }
                 layoutManager.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: range)
             }
         }
