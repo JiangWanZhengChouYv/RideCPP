@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// Downloads the RiverGPT-Coder GGUF, preferring ModelScope and falling back to
+/// Downloads a RiverGPT-Coder GGUF, preferring ModelScope and falling back to
 /// Hugging Face.
 ///
 /// The file lives in Caches rather than Application Support because Ollama's
@@ -19,18 +19,58 @@ public final class RiverGPTModelInstaller {
         }
     }
 
-    public static let ollamaName = "rivergpt-coder:1.5b"
-    public static let fileName = "rivergpt-coder-1.5b-Q4_K_M.gguf"
-    public static let sha256 = "81447aef703b1bda2668183721cef7aa96d376f750801ea46c0b209fb0e9f7e7"
-    public static let byteSize: Int64 = 986_048_544
+    public enum Variant: Sendable, Equatable {
+        case standard
+        case light
 
-    /// ModelScope first (fast for users in China); Hugging Face is the fallback.
-    public static let sources: [Source] = [
-        Source(name: "ModelScope",
-               url: URL(string: "https://modelscope.cn/models/MarkZhang0520/RiverGPT-Coder-1.5B-GGUF/resolve/master/\(fileName)")!),
-        Source(name: "Hugging Face",
-               url: URL(string: "https://huggingface.co/MarkZhang0520/RiverGPT-Coder-1.5B-GGUF/resolve/main/\(fileName)")!)
-    ]
+        public var ollamaName: String {
+            switch self {
+            case .standard: return "rivergpt-coder:1.5b"
+            case .light: return "rivergpt-coder:0.5b"
+            }
+        }
+
+        public var fileName: String {
+            switch self {
+            case .standard: return "rivergpt-coder-1.5b-Q4_K_M.gguf"
+            case .light: return "rivergpt-coder-0.5b-Q4_K_M.gguf"
+            }
+        }
+
+        public var sha256: String {
+            switch self {
+            case .standard: return "81447aef703b1bda2668183721cef7aa96d376f750801ea46c0b209fb0e9f7e7"
+            case .light: return "cde335dd8033728a962dceb97c2573e3c02b849ef63713a5dc10c6b4d16772d4"
+            }
+        }
+
+        public var byteSize: Int64 {
+            switch self {
+            case .standard: return 986_048_544
+            case .light: return 397_808_064
+            }
+        }
+
+        public var sources: [Source] {
+            let repo: String
+            switch self {
+            case .standard: repo = "RiverGPT-Coder-1.5B-GGUF"
+            case .light: repo = "RiverGPT-Coder-0.5B-GGUF"
+            }
+            return [
+                Source(name: "ModelScope",
+                       url: URL(string: "https://modelscope.cn/models/MarkZhang0520/\(repo)/resolve/master/\(fileName)")!),
+                Source(name: "Hugging Face",
+                       url: URL(string: "https://huggingface.co/MarkZhang0520/\(repo)/resolve/main/\(fileName)")!)
+            ]
+        }
+    }
+
+    public static var ollamaName: String { Variant.standard.ollamaName }
+    public static var fileName: String { Variant.standard.fileName }
+    public static var sha256: String { Variant.standard.sha256 }
+    public static var byteSize: Int64 { Variant.standard.byteSize }
+    public static var sources: [Source] { Variant.standard.sources }
 
     public enum Failure: LocalizedError {
         case allSourcesFailed(String)
@@ -56,13 +96,15 @@ public final class RiverGPTModelInstaller {
     public var onProgress: ((Double, String?) -> Void)?
     public var onCompletion: ((Result<URL, Error>) -> Void)?
 
+    public let variant: Variant
     private var pending: [Source]
     private var downloader: UpdateDownloader?
     private var finished = false
     private var lastError: Error?
 
-    public init(sources: [Source] = RiverGPTModelInstaller.sources) {
-        self.pending = sources
+    public init(variant: Variant = .standard, sources: [Source]? = nil) {
+        self.variant = variant
+        self.pending = sources ?? variant.sources
     }
 
     public static var destinationDirectory: URL {
@@ -70,12 +112,12 @@ public final class RiverGPTModelInstaller {
             .appendingPathComponent("RideCPP/Models", isDirectory: true)
     }
 
-    public static var destinationURL: URL {
-        destinationDirectory.appendingPathComponent(fileName)
+    public var destinationURL: URL {
+        Self.destinationDirectory.appendingPathComponent(variant.fileName)
     }
 
     public func start() {
-        if let existing = Self.existingFile() {
+        if let existing = existingFile() {
             onProgress?(1, nil)
             verify(existing) { [weak self] result in
                 guard let self, !self.finished else { return }
@@ -97,7 +139,7 @@ public final class RiverGPTModelInstaller {
         finish(.failure(Failure.cancelled))
     }
 
-    private static func existingFile() -> URL? {
+    private func existingFile() -> URL? {
         let url = destinationURL
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
@@ -139,12 +181,13 @@ public final class RiverGPTModelInstaller {
     }
 
     private func verify(_ url: URL, completion: @escaping (Result<URL, Error>) -> Void) {
+        let variant = variant
         DispatchQueue.global(qos: .utility).async {
             do {
                 let size = (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0
-                guard size == Self.byteSize else { throw Failure.sizeMismatch }
-                guard try Self.digest(of: url) == Self.sha256 else { throw Failure.checksumMismatch }
-                let destination = Self.destinationURL
+                guard size == variant.byteSize else { throw Failure.sizeMismatch }
+                guard try Self.digest(of: url) == variant.sha256 else { throw Failure.checksumMismatch }
+                let destination = Self.destinationDirectory.appendingPathComponent(variant.fileName)
                 // The already-downloaded file is both source and destination;
                 // removing the destination here would delete the file we just
                 // verified.
@@ -152,8 +195,8 @@ public final class RiverGPTModelInstaller {
                     DispatchQueue.main.async { completion(.success(destination)) }
                     return
                 }
-                let directory = Self.destinationDirectory
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try FileManager.default.createDirectory(at: Self.destinationDirectory,
+                                                        withIntermediateDirectories: true)
                 if FileManager.default.fileExists(atPath: destination.path) {
                     try FileManager.default.removeItem(at: destination)
                 }

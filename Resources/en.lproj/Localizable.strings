@@ -213,6 +213,8 @@
 "settings.prediction.refreshModels" = "Refresh model list";
 "settings.prediction.rivergpt.title" = "RiverGPT-Coder 1.5B";
 "settings.prediction.rivergpt.detail" = "Downloads from ModelScope first, then Hugging Face. About 3.1 GB; runs entirely on this Mac.";
+"settings.prediction.rivergpt05.title" = "RiverGPT-Coder 0.5B";
+"settings.prediction.rivergpt05.detail" = "Lightweight version. Downloads from ModelScope first, then Hugging Face. About 380 MB; runs entirely on this Mac.";
 "settings.prediction.rivergpt.install" = "Download and install";
 "settings.prediction.rivergpt.installed" = "Installed";
 "settings.prediction.rivergpt.use" = "Use this model";

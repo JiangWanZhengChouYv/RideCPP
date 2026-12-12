@@ -199,10 +199,11 @@ public func pullInlineModel(progress: @escaping (Double?, String) -> Void,
 
 /// Downloads RiverGPT-Coder from ModelScope, falling back to Hugging Face, and
 /// imports the GGUF into Ollama.
-public func installRiverGPTModel(progress: @escaping (Double, String) -> Void,
+public func installRiverGPTModel(variant: RiverGPTModelInstaller.Variant = .standard,
+                                 progress: @escaping (Double, String) -> Void,
                                  completion: @escaping (Result<Void, Error>) -> Void) {
     riverGPTInstaller?.cancel()
-    let installer = RiverGPTModelInstaller()
+    let installer = RiverGPTModelInstaller(variant: variant)
     riverGPTInstaller = installer
     installer.onProgress = { fraction, source in
         let status: String
@@ -221,14 +222,14 @@ public func installRiverGPTModel(progress: @escaping (Double, String) -> Void,
                 progress(1, L10n.t("settings.prediction.rivergpt.importing"))
             }
             OllamaCLI.createModel(
-                name: RiverGPTModelInstaller.ollamaName,
+                name: variant.ollamaName,
                 from: url
             ) { [weak self] result in
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.riverGPTInstaller = nil
                     if case .success = result {
-                        self.settings.inlineModel = RiverGPTModelInstaller.ollamaName
+                        self.settings.inlineModel = variant.ollamaName
                         self.refreshOllamaAvailability()
                     }
                     completion(result)
@@ -246,7 +247,11 @@ public func installRiverGPTModel(progress: @escaping (Double, String) -> Void,
 
 /// Whether Ollama already has the RiverGPT-Coder model.
 public var isRiverGPTInstalled: Bool {
-    availableInlineModels.contains(RiverGPTModelInstaller.ollamaName)
+    availableInlineModels.contains(RiverGPTModelInstaller.Variant.standard.ollamaName)
+}
+
+public var isRiverGPTLightInstalled: Bool {
+    availableInlineModels.contains(RiverGPTModelInstaller.Variant.light.ollamaName)
 }
 
 /// Asks the local model for a continuation, replacing the offline guess when a

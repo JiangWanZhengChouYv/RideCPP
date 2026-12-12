@@ -22,6 +22,9 @@ struct SettingsView: View {
     @State private var isInstallingRiverGPT = false
     @State private var riverGPTFraction: Double?
     @State private var riverGPTStatus = ""
+    @State private var isInstallingRiverGPTLight = false
+    @State private var riverGPTLightFraction: Double?
+    @State private var riverGPTLightStatus = ""
 
     var body: some View {
         TabView {
@@ -97,7 +100,7 @@ struct SettingsView: View {
                         }
                     } else {
                         Button(L10n.t("settings.prediction.rivergpt.install")) {
-                            startRiverGPTInstall()
+                            startRiverGPTInstall(variant: .standard)
                         }
                         .disabled(isInstallingRiverGPT)
                     }
@@ -112,6 +115,41 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     } else if !riverGPTStatus.isEmpty {
                         Text(riverGPTStatus)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Section(header: Text(L10n.t("settings.prediction.rivergpt05.title"))) {
+                    Text(L10n.t("settings.prediction.rivergpt05.detail"))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if state.isRiverGPTLightInstalled {
+                        Label(L10n.t("settings.prediction.rivergpt.installed"),
+                              systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                        if settings.inlineModel != RiverGPTModelInstaller.Variant.light.ollamaName {
+                            Button(L10n.t("settings.prediction.rivergpt.use")) {
+                                settings.inlineModel = RiverGPTModelInstaller.Variant.light.ollamaName
+                            }
+                        }
+                    } else {
+                        Button(L10n.t("settings.prediction.rivergpt.install")) {
+                            startRiverGPTInstall(variant: .light)
+                        }
+                        .disabled(isInstallingRiverGPTLight)
+                    }
+                    if isInstallingRiverGPTLight {
+                        if let fraction = riverGPTLightFraction {
+                            ProgressView(value: fraction)
+                        } else {
+                            ProgressView()
+                        }
+                        Text(riverGPTLightStatus)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if !riverGPTLightStatus.isEmpty {
+                        Text(riverGPTLightStatus)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -213,20 +251,42 @@ struct SettingsView: View {
         })
     }
 
-    private func startRiverGPTInstall() {
-        isInstallingRiverGPT = true
-        riverGPTFraction = nil
-        riverGPTStatus = ""
-        state.installRiverGPTModel(progress: { fraction, status in
-            riverGPTFraction = fraction
-            riverGPTStatus = status
+    private func startRiverGPTInstall(variant: RiverGPTModelInstaller.Variant) {
+        let light = variant == .light
+        if light {
+            isInstallingRiverGPTLight = true
+            riverGPTLightFraction = nil
+            riverGPTLightStatus = ""
+        } else {
+            isInstallingRiverGPT = true
+            riverGPTFraction = nil
+            riverGPTStatus = ""
+        }
+        state.installRiverGPTModel(variant: variant, progress: { fraction, status in
+            if light {
+                riverGPTLightFraction = fraction
+                riverGPTLightStatus = status
+            } else {
+                riverGPTFraction = fraction
+                riverGPTStatus = status
+            }
         }, completion: { result in
-            isInstallingRiverGPT = false
+            if light {
+                isInstallingRiverGPTLight = false
+            } else {
+                isInstallingRiverGPT = false
+            }
+            let message: String
             switch result {
             case .success:
-                riverGPTStatus = L10n.t("settings.prediction.rivergpt.installed")
+                message = L10n.t("settings.prediction.rivergpt.installed")
             case .failure(let error):
-                riverGPTStatus = error.localizedDescription
+                message = error.localizedDescription
+            }
+            if light {
+                riverGPTLightStatus = message
+            } else {
+                riverGPTStatus = message
             }
         })
     }

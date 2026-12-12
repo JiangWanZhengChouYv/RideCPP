@@ -24,7 +24,16 @@ final class RiverGPTModelTests: XCTestCase {
     /// Ollama's Modelfile `FROM` line is written without quoting, so the cache
     /// path must not contain spaces.
     func testDestinationPathHasNoSpaces() {
-        XCTAssertFalse(RiverGPTModelInstaller.destinationURL.path.contains(" "))
+        XCTAssertFalse(RiverGPTModelInstaller().destinationURL.path.contains(" "))
+    }
+
+    func testLightVariant() {
+        let light = RiverGPTModelInstaller.Variant.light
+        XCTAssertEqual(light.ollamaName, "rivergpt-coder:0.5b")
+        XCTAssertEqual(light.fileName, "rivergpt-coder-0.5b-Q4_K_M.gguf")
+        XCTAssertEqual(light.byteSize, 397_808_064)
+        XCTAssertEqual(light.sources[0].url.host, "modelscope.cn")
+        XCTAssertEqual(light.sources[1].url.host, "huggingface.co")
     }
 
     func testOllamaModelfile() {
