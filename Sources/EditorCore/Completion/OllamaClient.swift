@@ -150,7 +150,8 @@ public final class OllamaClient {
     }
 
     /// Resolves the best available state, in one round trip when possible.
-    public func checkAvailability(completion: @escaping (Availability) -> Void) {
+    public func checkAvailability(preferred: String? = nil,
+                                  completion: @escaping (Availability) -> Void) {
         listModels { [weak self] result in
             guard let self else { return }
             switch result {
@@ -158,6 +159,11 @@ public final class OllamaClient {
                 completion(Self.isOllamaInstalled() ? .notRunning : .notInstalled)
             case .success(let names):
                 self.queue.sync { self.installedModels = names }
+                if let preferred, !preferred.isEmpty,
+                   names.contains(where: { $0 == preferred || $0.hasPrefix(preferred + ":") }) {
+                    completion(.ready(preferred))
+                    return
+                }
                 if let match = self.config.preferredModels.first(where: { preferred in
                     names.contains { $0 == preferred || $0.hasPrefix(preferred + ":") }
                 }) ?? self.config.preferredModels.first(where: { names.contains($0) }) {

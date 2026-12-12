@@ -159,7 +159,7 @@ func wireInlineSuggestion(_ document: DocumentModel) {
 /// tell the user exactly what is missing — not installed, not running, or a
 /// model that still needs pulling.
 public func refreshOllamaAvailability() {
-    ollama.checkAvailability { [weak self] availability in
+    ollama.checkAvailability(preferred: settings.inlineModel) { [weak self] availability in
         guard let self, !AppState.isTerminating else { return }
         // Result arriving during teardown: publishing it rebuilds the menu bar while
         // AppKit is closing the app, which crashes. Nothing needs this value once the

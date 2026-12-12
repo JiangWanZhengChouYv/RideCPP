@@ -16,9 +16,6 @@ struct SettingsView: View {
 
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var state: AppState
-    @State private var isPulling = false
-    @State private var pullFraction: Double?
-    @State private var pullStatus = ""
     @State private var isInstallingRiverGPT = false
     @State private var riverGPTFraction: Double?
     @State private var riverGPTStatus = ""
@@ -192,17 +189,11 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Button(L10n.t("settings.prediction.refreshModels")) { state.refreshOllamaAvailability() }
-        case .modelMissing(let model):
-            Text(L10n.t("settings.prediction.missing", model))
+        case .modelMissing:
+            Text(L10n.t("settings.prediction.noModel"))
+                .font(.callout)
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(pullTitle) { startPull() }
-                .disabled(isPulling)
-            if isPulling {
-                ProgressView(value: pullFraction ?? 0)
-                Text(pullStatus)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
         case .notRunning:
             Label(L10n.t("settings.prediction.notRunning"), systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.orange)
@@ -227,28 +218,6 @@ struct SettingsView: View {
                 Button(L10n.t("settings.prediction.recheck")) { state.refreshOllamaAvailability() }
             }
         }
-    }
-
-    private var pullTitle: String {
-        L10n.t("settings.prediction.pull", "qwen2.5-coder:0.5b")
-    }
-
-    private func startPull() {
-        isPulling = true
-        pullFraction = nil
-        pullStatus = ""
-        state.pullInlineModel(progress: { fraction, status in
-            pullFraction = fraction
-            pullStatus = status
-        }, completion: { result in
-            isPulling = false
-            switch result {
-            case .success:
-                pullStatus = L10n.t("settings.prediction.pulled")
-            case .failure(let error):
-                pullStatus = error.localizedDescription
-            }
-        })
     }
 
     private func startRiverGPTInstall(variant: RiverGPTModelInstaller.Variant) {

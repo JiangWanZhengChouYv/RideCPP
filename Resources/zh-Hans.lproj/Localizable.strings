@@ -212,9 +212,10 @@
 "settings.prediction.model" = "模型";
 "settings.prediction.refreshModels" = "刷新模型列表";
 "settings.prediction.rivergpt.title" = "RiverGPT-Coder 1.5B";
-"settings.prediction.rivergpt.detail" = "优先从 ModelScope 下载，失败时回退 Hugging Face。约 3.1 GB，完全在这台 Mac 上运行。";
+"settings.prediction.rivergpt.detail" = "优先从 ModelScope 下载，失败时回退 Hugging Face。约 1 GB，完全在这台 Mac 上运行。";
 "settings.prediction.rivergpt05.title" = "RiverGPT-Coder 0.5B";
 "settings.prediction.rivergpt05.detail" = "轻量版，优先从 ModelScope 下载，失败时回退 Hugging Face。约 380 MB，完全在这台 Mac 上运行。";
+"settings.prediction.noModel" = "还没有可用的本地模型。可以从下方下载 RiverGPT-Coder。";
 "settings.prediction.rivergpt.install" = "下载并安装";
 "settings.prediction.rivergpt.installed" = "已安装";
 "settings.prediction.rivergpt.use" = "使用此模型";
