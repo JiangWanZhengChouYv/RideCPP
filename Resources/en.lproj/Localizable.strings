@@ -211,6 +211,14 @@
 
 "settings.prediction.model" = "Model";
 "settings.prediction.refreshModels" = "Refresh model list";
+"settings.prediction.rivergpt.title" = "RiverGPT-Coder 1.5B";
+"settings.prediction.rivergpt.detail" = "Downloads from ModelScope first, then Hugging Face. About 3.1 GB; runs entirely on this Mac.";
+"settings.prediction.rivergpt.install" = "Download and install";
+"settings.prediction.rivergpt.installed" = "Installed";
+"settings.prediction.rivergpt.use" = "Use this model";
+"settings.prediction.rivergpt.downloading" = "Downloading from %@…";
+"settings.prediction.rivergpt.checking" = "Checking the local copy…";
+"settings.prediction.rivergpt.importing" = "Importing into Ollama…";
 
 "find.placeholder" = "Find";
 "find.replacePlaceholder" = "Replace with";

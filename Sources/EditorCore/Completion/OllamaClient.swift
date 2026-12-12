@@ -547,4 +547,3 @@ public func sortedForInlineUse(_ models: [String]) -> [String] {
         return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
     }
 }
-

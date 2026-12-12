@@ -406,6 +406,7 @@ public final class AppState: ObservableObject {
     var inlineSuggestionGeneration = 0
     /// In-flight model download.
     var pendingPull: OllamaClient.PullTask?
+    var riverGPTInstaller: RiverGPTModelInstaller?
 
     /// Creates the clangd-backed provider and wires it to every open document.
     func configureSemanticCompletion() {

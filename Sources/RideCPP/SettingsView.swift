@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import EditorCore
+import BuildKit
 
 /// Settings window, split into editor / build / formatting pages.
 struct SettingsView: View {
@@ -18,6 +19,9 @@ struct SettingsView: View {
     @State private var isPulling = false
     @State private var pullFraction: Double?
     @State private var pullStatus = ""
+    @State private var isInstallingRiverGPT = false
+    @State private var riverGPTFraction: Double?
+    @State private var riverGPTStatus = ""
 
     var body: some View {
         TabView {
@@ -76,6 +80,41 @@ struct SettingsView: View {
             if settings.inlineModelEnabled {
                 Section {
                     modelStatus
+                }
+                Section(header: Text(L10n.t("settings.prediction.rivergpt.title"))) {
+                    Text(L10n.t("settings.prediction.rivergpt.detail"))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if state.isRiverGPTInstalled {
+                        Label(L10n.t("settings.prediction.rivergpt.installed"),
+                              systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                        if settings.inlineModel != RiverGPTModelInstaller.ollamaName {
+                            Button(L10n.t("settings.prediction.rivergpt.use")) {
+                                settings.inlineModel = RiverGPTModelInstaller.ollamaName
+                            }
+                        }
+                    } else {
+                        Button(L10n.t("settings.prediction.rivergpt.install")) {
+                            startRiverGPTInstall()
+                        }
+                        .disabled(isInstallingRiverGPT)
+                    }
+                    if isInstallingRiverGPT {
+                        if let fraction = riverGPTFraction {
+                            ProgressView(value: fraction)
+                        } else {
+                            ProgressView()
+                        }
+                        Text(riverGPTStatus)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if !riverGPTStatus.isEmpty {
+                        Text(riverGPTStatus)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }
@@ -170,6 +209,24 @@ struct SettingsView: View {
                 pullStatus = L10n.t("settings.prediction.pulled")
             case .failure(let error):
                 pullStatus = error.localizedDescription
+            }
+        })
+    }
+
+    private func startRiverGPTInstall() {
+        isInstallingRiverGPT = true
+        riverGPTFraction = nil
+        riverGPTStatus = ""
+        state.installRiverGPTModel(progress: { fraction, status in
+            riverGPTFraction = fraction
+            riverGPTStatus = status
+        }, completion: { result in
+            isInstallingRiverGPT = false
+            switch result {
+            case .success:
+                riverGPTStatus = L10n.t("settings.prediction.rivergpt.installed")
+            case .failure(let error):
+                riverGPTStatus = error.localizedDescription
             }
         })
     }

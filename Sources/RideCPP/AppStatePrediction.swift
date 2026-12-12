@@ -197,6 +197,58 @@ public func pullInlineModel(progress: @escaping (Double?, String) -> Void,
     })
 }
 
+/// Downloads RiverGPT-Coder from ModelScope, falling back to Hugging Face, and
+/// imports the GGUF into Ollama.
+public func installRiverGPTModel(progress: @escaping (Double, String) -> Void,
+                                 completion: @escaping (Result<Void, Error>) -> Void) {
+    riverGPTInstaller?.cancel()
+    let installer = RiverGPTModelInstaller()
+    riverGPTInstaller = installer
+    installer.onProgress = { fraction, source in
+        let status: String
+        if let source {
+            status = L10n.t("settings.prediction.rivergpt.downloading", source)
+        } else {
+            status = L10n.t("settings.prediction.rivergpt.checking")
+        }
+        DispatchQueue.main.async { progress(fraction, status) }
+    }
+    installer.onCompletion = { [weak self] result in
+        guard let self else { return }
+        switch result {
+        case .success(let url):
+            DispatchQueue.main.async {
+                progress(1, L10n.t("settings.prediction.rivergpt.importing"))
+            }
+            OllamaCLI.createModel(
+                name: RiverGPTModelInstaller.ollamaName,
+                from: url
+            ) { [weak self] result in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.riverGPTInstaller = nil
+                    if case .success = result {
+                        self.settings.inlineModel = RiverGPTModelInstaller.ollamaName
+                        self.refreshOllamaAvailability()
+                    }
+                    completion(result)
+                }
+            }
+        case .failure(let error):
+            DispatchQueue.main.async {
+                self.riverGPTInstaller = nil
+                completion(.failure(error))
+            }
+        }
+    }
+    installer.start()
+}
+
+/// Whether Ollama already has the RiverGPT-Coder model.
+public var isRiverGPTInstalled: Bool {
+    availableInlineModels.contains(RiverGPTModelInstaller.ollamaName)
+}
+
 /// Asks the local model for a continuation, replacing the offline guess when a
 /// better one arrives.
     func requestModelSuggestion(prefix: String, suffix: String, document: DocumentModel) {
@@ -406,4 +458,3 @@ public func showFind(replacing: Bool) {
 
     func findPreviousMatch() { find.findPrevious() }
 }
-

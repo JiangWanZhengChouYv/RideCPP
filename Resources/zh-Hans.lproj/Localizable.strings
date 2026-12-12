@@ -211,6 +211,14 @@
 
 "settings.prediction.model" = "模型";
 "settings.prediction.refreshModels" = "刷新模型列表";
+"settings.prediction.rivergpt.title" = "RiverGPT-Coder 1.5B";
+"settings.prediction.rivergpt.detail" = "优先从 ModelScope 下载，失败时回退 Hugging Face。约 3.1 GB，完全在这台 Mac 上运行。";
+"settings.prediction.rivergpt.install" = "下载并安装";
+"settings.prediction.rivergpt.installed" = "已安装";
+"settings.prediction.rivergpt.use" = "使用此模型";
+"settings.prediction.rivergpt.downloading" = "正在从 %@ 下载…";
+"settings.prediction.rivergpt.checking" = "正在校验本地文件…";
+"settings.prediction.rivergpt.importing" = "正在导入 Ollama…";
 
 "find.placeholder" = "查找";
 "find.replacePlaceholder" = "替换为";
