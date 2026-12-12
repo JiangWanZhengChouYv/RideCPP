@@ -92,7 +92,7 @@ public enum OllamaCLI {
         let candidates = [
             "/usr/local/bin/ollama",
             "/opt/homebrew/bin/ollama",
-            "/Applications/Ollama.app/Contents/Resources/ollama",
+            "/Applications/Ollama.app/Contents/Resources/ollama"
         ]
         for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
             return URL(fileURLWithPath: path)

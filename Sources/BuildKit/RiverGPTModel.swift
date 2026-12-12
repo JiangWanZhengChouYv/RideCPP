@@ -20,9 +20,9 @@ public final class RiverGPTModelInstaller {
     }
 
     public static let ollamaName = "rivergpt-coder:1.5b"
-    public static let fileName = "rivergpt-coder-1.5b-f16.gguf"
-    public static let sha256 = "2b7336a211e0c98e541b57c4a85132193ad6a888be18f288d990d45312fa9c94"
-    public static let byteSize: Int64 = 3_093_669_408
+    public static let fileName = "rivergpt-coder-1.5b-Q4_K_M.gguf"
+    public static let sha256 = "81447aef703b1bda2668183721cef7aa96d376f750801ea46c0b209fb0e9f7e7"
+    public static let byteSize: Int64 = 986_048_544
 
     /// ModelScope first (fast for users in China); Hugging Face is the fallback.
     public static let sources: [Source] = [

@@ -16,8 +16,8 @@ final class RiverGPTModelTests: XCTestCase {
 
     func testModelIdentity() {
         XCTAssertEqual(RiverGPTModelInstaller.ollamaName, "rivergpt-coder:1.5b")
-        XCTAssertEqual(RiverGPTModelInstaller.fileName, "rivergpt-coder-1.5b-f16.gguf")
-        XCTAssertEqual(RiverGPTModelInstaller.byteSize, 3_093_669_408)
+        XCTAssertEqual(RiverGPTModelInstaller.fileName, "rivergpt-coder-1.5b-Q4_K_M.gguf")
+        XCTAssertEqual(RiverGPTModelInstaller.byteSize, 986_048_544)
         XCTAssertEqual(RiverGPTModelInstaller.sha256.count, 64)
     }
 
