@@ -17,6 +17,16 @@ final class InlineSuggestionCleanerTests: XCTestCase {
 
     /// The model repeats the `;` that is already after the caret. Keeping both
     /// produced `cout << a[i] << endl;;`.
+    /// A leading `;` followed by more code splits the line: `cout << a[0]`
+    /// answered with `; << endl;` would insert a statement terminator in the
+    /// middle of the stream expression. A bare `;` is still fine.
+    func testRejectsASemicolonThatSplitsTheLine() {
+        XCTAssertEqual(clean("; << endl;"), "")
+        XCTAssertEqual(clean(" ; << endl;"), "")
+        XCTAssertEqual(clean(";"), ";")
+        XCTAssertEqual(clean(";\n    return a;"), ";")
+    }
+
     func testDropsTheSemicolonAlreadyInTheSuffix() {
         XCTAssertEqual(clean(" << endl;", following: ";"), " << endl")
         XCTAssertEqual(clean("(n);", following: ";"), "(n)")

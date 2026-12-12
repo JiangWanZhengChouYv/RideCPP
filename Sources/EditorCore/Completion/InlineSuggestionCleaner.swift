@@ -23,6 +23,11 @@ public enum InlineSuggestionCleaner {
             return ""
         }
 
+        // A semicolon followed by more code on the same line sits in the middle
+        // of an expression: `cout << a[0]` answered with `; << endl;`. Only a
+        // bare statement terminator is useful here.
+        if hasCodeAfterLeadingSemicolon(text) { return "" }
+
         // Only the rest of the current line can be echoed; anything after a
         // newline is outside this insertion.
         let followingLine = String(suffix.prefix { $0 != "\n" })
@@ -96,6 +101,16 @@ public enum InlineSuggestionCleaner {
 
     private static func opensBlock(_ text: String) -> Bool {
         text.first { !$0.isWhitespace } == "{"
+    }
+
+    private static func hasCodeAfterLeadingSemicolon(_ text: String) -> Bool {
+        guard let first = text.firstIndex(where: { !$0.isWhitespace }),
+              text[first] == ";" else {
+            return false
+        }
+        let rest = text[text.index(after: first)...]
+        let sameLine = rest.prefix { $0 != "\n" }
+        return sameLine.contains { !$0.isWhitespace }
     }
 
     private static func leadingCloser(_ text: String) -> Character? {
