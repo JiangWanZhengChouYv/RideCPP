@@ -153,18 +153,19 @@ public func showSuggestion(_ text: String?) {
         needsDisplay = true
         return
     }
-    // A suggestion that repeats what follows the caret would produce
-    // "forfor" the moment Tab is pressed.
+    // Strip the part the model echoed from the text after the caret, and stop
+    // at one statement. Without this, `cout << a[i]` followed by an existing
+    // `;` became `cout << a[i] << endl;;`, and `for (…)` gained a second `{`.
     let ns = string as NSString
     guard offset <= ns.length else { return }
     let following = ns.substring(from: offset)
-    let trimmed = text.trimmingCharacters(in: .whitespaces)
-    if !trimmed.isEmpty, following.hasPrefix(trimmed) {
+    let cleaned = InlineSuggestionCleaner.clean(text, following: following)
+    guard !cleaned.isEmpty else {
         inlineSuggestion.clear()
         needsDisplay = true
         return
     }
-    inlineSuggestion.offer(text, at: offset)
+    inlineSuggestion.offer(cleaned, at: offset)
     needsDisplay = true
 }
 
