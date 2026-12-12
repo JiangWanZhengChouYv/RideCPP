@@ -43,6 +43,28 @@ final class TabAcceptsCompletionTests: XCTestCase {
         XCTAssertFalse(engine.textView.isShowingCompletions)
     }
 
+    /// When the completion list and the ghost text are both visible, the ghost
+    /// text is the more specific prediction and must win the single Tab press.
+    func testTabPrefersTheInlineSuggestionOverTheOpenList() {
+        let engine = makeEngine()
+        placeCaretAfterFl(engine)
+        engine.textView.showCompletions(nil)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertTrue(engine.textView.isShowingCompletions)
+        XCTAssertEqual(engine.textView.selectedCompletionText, "flag")
+
+        engine.textView.showSuggestion("ag = 1;")
+        XCTAssertTrue(engine.textView.hasSuggestion)
+
+        engine.textView.insertTab(nil)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertTrue(engine.textView.string.contains("    flag = 1;"),
+                      "string=\(engine.textView.string.debugDescription)")
+        XCTAssertFalse(engine.textView.string.contains("    flag\n"),
+                       "the completion item must not be inserted")
+        XCTAssertFalse(engine.textView.isShowingCompletions)
+    }
+
     /// Accepting a suggestion that equals what was typed would consume a
     /// keystroke and change nothing.
     func testTheWordBeingTypedIsNotOffered() {

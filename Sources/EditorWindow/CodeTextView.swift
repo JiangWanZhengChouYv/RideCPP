@@ -555,16 +555,20 @@ public final class CodeTextView: NSTextView {
             super.insertTab(sender)
             return
         }
+        // The ghost text describes this exact caret, so it wins when both are
+        // visible: Tab accepts the prediction first and closes the list behind
+        // it rather than inserting a completion item the user did not choose.
+        if acceptSuggestion() {
+            hideCompletions()
+            return
+        }
         // Tab arrives through `insertTab`, not `keyDown`, so the completion
         // panel never saw it — the first Tab indented and only the second
-        // accepted an item. The open list takes it first.
+        // accepted an item. With no prediction, the open list takes it.
         if completionPanel?.isShowing == true {
             completionPanel?.acceptSelection()
             return
         }
-        // Tab accepts the prediction when one is showing, and indents otherwise:
-        // the ghost text is only ever what the single next key acts on.
-        if acceptSuggestion() { return }
         clearInlayHints()
         apply(EditPlanner.apply(.tab, to: string, selection: selectedRange(), settings: editSettings))
     }
