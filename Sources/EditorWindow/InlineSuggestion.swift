@@ -81,9 +81,15 @@ public func requestSuggestionNow() {
     if trimmed.hasSuffix(";") || trimmed.hasSuffix("}") || trimmed.hasSuffix("{") {
         return dismissSuggestion()
     }
-    let suffix = ns.substring(from: caret)
+    // The model was trained on a file-level FIM context, not one line. Send the
+    // bounded text before the caret (includes, function body, earlier
+    // statements) and only the near suffix, so it knows the names and types in
+    // scope instead of guessing from the current line alone.
+    let prefixStart = max(0, caret - Self.contextPrefixLimit)
+    let prefix = ns.substring(with: NSRange(location: prefixStart, length: caret - prefixStart))
+    let suffix = String(ns.substring(from: caret).prefix(Self.contextSuffixLimit))
     let requestOffset = caret
-    guard let suggestion = onRequestSuggestion(beforeCaret, suffix), !suggestion.isEmpty else {
+    guard let suggestion = onRequestSuggestion(prefix, suffix), !suggestion.isEmpty else {
         return dismissSuggestion()
     }
     // The document may have moved while the model was thinking.
@@ -93,6 +99,12 @@ public func requestSuggestionNow() {
 
 /// How long typing must pause before a prediction is requested.
 static let suggestionDelay: TimeInterval = 0.12
+
+/// Bounded file context sent to the model, in characters. It matches the
+/// window used to build the fine-tuning examples; `num_ctx` stays small enough
+/// for the local model.
+static let contextPrefixLimit = 1600
+static let contextSuffixLimit = 900
 
 /// Dismisses the ghost text (Escape, or any edit that invalidates it).
 public func dismissSuggestion() {
