@@ -178,6 +178,12 @@ public final class AppState: ObservableObject {
         updateWindowTitle()
         refreshUndoAvailability()
         selectedDocument?.focusEditor()
+        // A background tab has no view hierarchy while it is hidden, so a plugin panel
+        // could not be attached when the file opened. Attach when the tab comes forward,
+        // which is also what makes the panel appear on every tab, not just the first.
+        if let document = selectedDocument {
+            attachPluginUILater(to: document)
+        }
     }
 
     public func close(document: DocumentModel, askToSave: Bool = true) {

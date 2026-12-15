@@ -28,6 +28,8 @@ final class PluginCenter: ObservableObject {
     @Published private(set) var loadFailures: [String: String] = [:]
     /// Commands each loaded plugin contributes, per id.
     @Published private(set) var pluginCommands: [String: [PluginABI.Command]] = [:]
+    /// Display names of the loaded plugins, for the panel's tabs.
+    private var pluginNames: [String: String] = [:]
     /// Theme each loaded plugin declares, by plugin id.
     @Published private(set) var pluginThemes: [String: PluginTheme] = [:]
     /// Plugin whose theme is currently applied, if any.
@@ -73,7 +75,9 @@ final class PluginCenter: ObservableObject {
             let teardown = plugin.uiTeardown.map {
                 unsafeBitCast($0, to: PluginUIABI.TeardownFunction.self)
             }
-            host.attach(plugin: plugin, entry: entryFunction, teardown: teardown,
+            host.attach(plugin: plugin,
+                        title: pluginNames[plugin.id] ?? plugin.id,
+                        entry: entryFunction, teardown: teardown,
                         window: window, engine: engine)
         }
     }
@@ -91,6 +95,7 @@ final class PluginCenter: ObservableObject {
             setEnabled: { entry, enabled in self.setEnabled(enabled, for: entry, settings: settings) })
         loadFailures = Dictionary(uniqueKeysWithValues: outcome.failed.map { ($0.id, $0.failure ?? "") })
         pluginCommands = Dictionary(uniqueKeysWithValues: outcome.loaded.map { ($0.id, $0.commands) })
+        pluginNames = Dictionary(uniqueKeysWithValues: outcome.loaded.map { ($0.id, $0.displayName) })
         pluginThemes = Dictionary(uniqueKeysWithValues: outcome.loaded.compactMap { report in
             report.theme.map { (report.id, $0) }
         })

@@ -65,6 +65,83 @@ final class TabAcceptsCompletionTests: XCTestCase {
         XCTAssertFalse(engine.textView.isShowingCompletions)
     }
 
+    /// The real key path goes through `keyDown` before `insertTab`; that path
+    /// must also let the inline suggestion win over the open list.
+    func testKeyDownTabPrefersTheInlineSuggestionOverTheOpenList() {
+        let engine = makeEngine()
+        placeCaretAfterFl(engine)
+        engine.textView.showCompletions(nil)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertTrue(engine.textView.isShowingCompletions)
+
+        engine.textView.showSuggestion("ag = 1;")
+        XCTAssertTrue(engine.textView.hasSuggestion)
+
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                     timestamp: 0, windowNumber: 0, context: nil,
+                                     characters: "\t", charactersIgnoringModifiers: "\t",
+                                     isARepeat: false, keyCode: 48)
+        if let event {
+            engine.textView.keyDown(with: event)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTAssertTrue(engine.textView.string.contains("    flag = 1;"),
+                      "string=\(engine.textView.string.debugDescription)")
+        XCTAssertFalse(engine.textView.string.contains("    flag\n"))
+        XCTAssertFalse(engine.textView.isShowingCompletions)
+    }
+
+    /// Multi-line ghost text must reserve vertical space visually, pushing the
+    /// document lines below it down without changing the string.
+    func testMultiLineSuggestionPushesFollowingLinesDown() {
+        let engine = makeEngine()
+        engine.load(text: "int main() {\n    int flag = 0;\n    \n    return 0;\n}\n",
+                    undoManager: UndoManager())
+        let view = engine.textView
+        let ns = view.string as NSString
+        let caret = ns.range(of: "    \n    return").location + 4
+        view.setSelectedRange(NSRange(location: caret, length: 0))
+        guard let layoutManager = view.layoutManager, let container = view.textContainer else {
+            XCTFail("missing text kit stack")
+            return
+        }
+        func returnRect() -> NSRect {
+            layoutManager.ensureLayout(for: container)
+            let chars = ns.range(of: "    return 0;")
+            let glyphs = layoutManager.glyphRange(forCharacterRange: chars, actualCharacterRange: nil)
+            return layoutManager.boundingRect(forGlyphRange: glyphs, in: container)
+        }
+        let before = returnRect()
+        view.showSuggestion("if (flag) {\n    flag = 1;")
+        let after = returnRect()
+        XCTAssertGreaterThan(after.minY, before.minY + 10,
+                             "before=\(before) after=\(after)")
+        XCTAssertFalse(view.string.contains("flag = 1"), "document text must stay untouched")
+
+        view.dismissSuggestion()
+        let restored = returnRect()
+        XCTAssertEqual(restored.minY, before.minY, accuracy: 1.0)
+    }
+
+    /// Accepting an open block must also insert its closing brace, aligned with
+    /// the caret's line, or the document is left uncompilable.
+    func testAcceptingAnOpenBlockBalancesTheBrace() {
+        let engine = makeEngine()
+        engine.load(text: "int main() {\n    int flag = 0;\n    \n}\n",
+                    undoManager: UndoManager())
+        let text = engine.textView.string as NSString
+        let blank = text.range(of: "    \n}")
+        let caret = blank.location + 4
+        engine.textView.setSelectedRange(NSRange(location: caret, length: 0))
+        engine.textView.showSuggestion("if (flag) {")
+        XCTAssertTrue(engine.textView.hasSuggestion)
+
+        engine.textView.insertTab(nil)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertTrue(engine.textView.string.contains("    if (flag) {\n    }"),
+                      "string=\(engine.textView.string.debugDescription)")
+    }
+
     /// Accepting a suggestion that equals what was typed would consume a
     /// keystroke and change nothing.
     func testTheWordBeingTypedIsNotOffered() {

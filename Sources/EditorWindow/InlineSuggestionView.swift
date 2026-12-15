@@ -16,8 +16,10 @@ public final class InlineSuggestionView {
     public private(set) var text: String = ""
     /// Character offset the suggestion is anchored at.
     public private(set) var anchor: Int = 0
-    /// Multi-line suggestions are drawn as a single preview line.
+    /// Suggestions that span lines get a line-count marker in the preview.
     private(set) var isMultiLine = false
+    /// Glyph range of the caret's line while a suggestion reserves space below.
+    var spacerGlyphRange: NSRange?
 
     public var isVisible: Bool { !text.isEmpty }
 
@@ -59,28 +61,54 @@ public final class InlineSuggestionView {
     ///   coordinates, already including the container inset.
     public func draw(in textView: NSTextView, caretRect: NSRect, font: NSFont) {
         guard isVisible else { return }
-        // Only the first line is previewed: ghost text that wrapped would cover
-        // the code below it.
-        let preview = isMultiLine
-            ? String(text[text.startIndex..<(text.firstIndex(of: "\n") ?? text.endIndex)])
-            : text
+        // Draw what Tab would insert, including the alignment and any bracket
+        // closers added on accept, so the preview never lies.
+        let display = (textView as? CodeTextView)?.preparedSuggestion(text, at: anchor) ?? text
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: NSColor.tertiaryLabelColor
         ]
-        let origin = NSPoint(x: caretRect.maxX, y: caretRect.minY + (caretRect.height - font.ascender) / 4)
-        (preview as NSString).draw(at: origin, withAttributes: attributes)
+        let lines = display.components(separatedBy: "\n")
+        let lineHeight = caretRect.height
+        let originY = caretRect.minY + (caretRect.height - font.ascender) / 4
+        let containerOrigin = textView.textContainerOrigin
+        let padding = textView.textContainer?.lineFragmentPadding ?? 5
+        let background = textView.backgroundColor
+        var lastX = caretRect.maxX
+        var lastWidth: CGFloat = 0
+        var lastIndex = 0
 
-        if isMultiLine {
-            // A small marker so the user knows Tab brings in more than one line.
-            let marker = " ⏎"
+        for (index, line) in lines.enumerated() {
+            guard !line.isEmpty else { continue }
+            // Continuation lines already carry their indentation as literal
+            // spaces, so start them at the container's left edge rather than
+            // adding the indent a second time.
+            let x = index == 0 ? caretRect.maxX : containerOrigin.x + padding
+            // Cover code already on the lines below: multi-line ghost text is
+            // drawn over the document, and without an opaque backing the two
+            // sets of glyphs overlap into noise.
+            let top = caretRect.minY + CGFloat(index) * lineHeight
+            let cover = NSRect(x: x, y: top, width: max(0, textView.bounds.maxX - x),
+                               height: lineHeight)
+            background.setFill()
+            cover.fill()
+            let origin = NSPoint(x: x, y: originY + CGFloat(index) * lineHeight)
+            (line as NSString).draw(at: origin, withAttributes: attributes)
+            lastX = x
+            lastWidth = (line as NSString).size(withAttributes: attributes).width
+            lastIndex = index
+        }
+
+        if lines.count > 1 {
+            // A small marker so the user knows how many lines Tab inserts.
+            let marker = " ⏎\(lines.count)"
             let markerAttributes: [NSAttributedString.Key: Any] = [
                 .font: NSFont.systemFont(ofSize: font.pointSize * 0.7),
                 .foregroundColor: NSColor.tertiaryLabelColor.withAlphaComponent(0.8)
             ]
-            let width = (preview as NSString).size(withAttributes: attributes).width
-            (marker as NSString).draw(at: NSPoint(x: origin.x + width + 2, y: origin.y),
-                                       withAttributes: markerAttributes)
+            (marker as NSString).draw(
+                at: NSPoint(x: lastX + lastWidth + 2, y: originY + CGFloat(lastIndex) * lineHeight),
+                withAttributes: markerAttributes)
         }
     }
 }

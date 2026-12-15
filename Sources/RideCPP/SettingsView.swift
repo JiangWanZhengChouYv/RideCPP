@@ -22,6 +22,12 @@ struct SettingsView: View {
     @State private var isInstallingRiverGPTLight = false
     @State private var riverGPTLightFraction: Double?
     @State private var riverGPTLightStatus = ""
+    @State private var riverGPTUpdate: RiverGPTModelVersion?
+    @State private var riverGPTLightUpdate: RiverGPTModelVersion?
+    @State private var riverGPTUpdateStatus = ""
+    @State private var riverGPTLightUpdateStatus = ""
+    @State private var isCheckingRiverGPT = false
+    @State private var isCheckingRiverGPTLight = false
 
     var body: some View {
         TabView {
@@ -90,6 +96,7 @@ struct SettingsView: View {
                         Label(L10n.t("settings.prediction.rivergpt.installed"),
                               systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
+                        updateControls(variant: .standard)
                         if settings.inlineModel != RiverGPTModelInstaller.ollamaName {
                             Button(L10n.t("settings.prediction.rivergpt.use")) {
                                 settings.inlineModel = RiverGPTModelInstaller.ollamaName
@@ -125,6 +132,7 @@ struct SettingsView: View {
                         Label(L10n.t("settings.prediction.rivergpt.installed"),
                               systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
+                        updateControls(variant: .light)
                         if settings.inlineModel != RiverGPTModelInstaller.Variant.light.ollamaName {
                             Button(L10n.t("settings.prediction.rivergpt.use")) {
                                 settings.inlineModel = RiverGPTModelInstaller.Variant.light.ollamaName
@@ -220,7 +228,65 @@ struct SettingsView: View {
         }
     }
 
-    private func startRiverGPTInstall(variant: RiverGPTModelInstaller.Variant) {
+    /// Version line plus "check for updates" / "update to vN".
+    @ViewBuilder
+    private func updateControls(variant: RiverGPTModelInstaller.Variant) -> some View {
+        let light = variant == .light
+        let installed = light ? settings.riverGPTLightVersionLabel : settings.riverGPTVersionLabel
+        let update = light ? riverGPTLightUpdate : riverGPTUpdate
+        let status = light ? riverGPTLightUpdateStatus : riverGPTUpdateStatus
+        let checking = light ? isCheckingRiverGPTLight : isCheckingRiverGPT
+        Text(L10n.t("settings.prediction.rivergpt.version", installed))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        if let update {
+            Button(L10n.t("settings.prediction.rivergpt.update", update.label)) {
+                startRiverGPTInstall(variant: variant, version: update)
+            }
+            .disabled(checking || (light ? isInstallingRiverGPTLight : isInstallingRiverGPT))
+        } else {
+            Button(L10n.t("settings.prediction.rivergpt.checkUpdate")) {
+                checkRiverGPTUpdate(variant: variant)
+            }
+            .disabled(checking || (light ? isInstallingRiverGPTLight : isInstallingRiverGPT))
+        }
+        if !status.isEmpty {
+            Text(status)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func checkRiverGPTUpdate(variant: RiverGPTModelInstaller.Variant) {
+        let light = variant == .light
+        if light {
+            isCheckingRiverGPTLight = true
+            riverGPTLightUpdateStatus = ""
+        } else {
+            isCheckingRiverGPT = true
+            riverGPTUpdateStatus = ""
+        }
+        state.checkRiverGPTUpdate(variant: variant) { update in
+            if light {
+                isCheckingRiverGPTLight = false
+                riverGPTLightUpdate = update
+                if update == nil {
+                    riverGPTLightUpdateStatus = L10n.t("settings.prediction.rivergpt.upToDate",
+                                                       settings.riverGPTLightVersionLabel)
+                }
+            } else {
+                isCheckingRiverGPT = false
+                riverGPTUpdate = update
+                if update == nil {
+                    riverGPTUpdateStatus = L10n.t("settings.prediction.rivergpt.upToDate",
+                                                  settings.riverGPTVersionLabel)
+                }
+            }
+        }
+    }
+
+    private func startRiverGPTInstall(variant: RiverGPTModelInstaller.Variant,
+                                      version: RiverGPTModelVersion? = nil) {
         let light = variant == .light
         if light {
             isInstallingRiverGPTLight = true
@@ -231,7 +297,7 @@ struct SettingsView: View {
             riverGPTFraction = nil
             riverGPTStatus = ""
         }
-        state.installRiverGPTModel(variant: variant, progress: { fraction, status in
+        state.installRiverGPTModel(variant: variant, version: version, progress: { fraction, status in
             if light {
                 riverGPTLightFraction = fraction
                 riverGPTLightStatus = status
@@ -249,6 +315,13 @@ struct SettingsView: View {
             switch result {
             case .success:
                 message = L10n.t("settings.prediction.rivergpt.installed")
+                if light {
+                    riverGPTLightUpdate = nil
+                    riverGPTLightUpdateStatus = ""
+                } else {
+                    riverGPTUpdate = nil
+                    riverGPTUpdateStatus = ""
+                }
             case .failure(let error):
                 message = error.localizedDescription
             }

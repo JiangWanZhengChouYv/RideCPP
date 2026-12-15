@@ -64,6 +64,13 @@ public final class SettingsStore: ObservableObject {
     /// Model used for inline suggestions, empty to pick automatically.
     @Published public var inlineModel: String { didSet { defaults.set(inlineModel, forKey: Keys.inlineModel) } }
 
+    // Installed RiverGPT builds, so the settings page can say which version is on
+    // disk and offer the next one.
+    @Published public var riverGPTVersion: Int { didSet { defaults.set(riverGPTVersion, forKey: Keys.riverGPTVersion) } }
+    @Published public var riverGPTVersionLabel: String { didSet { defaults.set(riverGPTVersionLabel, forKey: Keys.riverGPTVersionLabel) } }
+    @Published public var riverGPTLightVersion: Int { didSet { defaults.set(riverGPTLightVersion, forKey: Keys.riverGPTLightVersion) } }
+    @Published public var riverGPTLightVersionLabel: String { didSet { defaults.set(riverGPTLightVersionLabel, forKey: Keys.riverGPTLightVersionLabel) } }
+
     // Build
     @Published public var compilerPath: String { didSet { defaults.set(compilerPath, forKey: Keys.compilerPath) } }
     @Published public var standard: String { didSet { defaults.set(standard, forKey: Keys.standard) } }
@@ -93,6 +100,10 @@ public final class SettingsStore: ObservableObject {
         static let autoIndent = "editor.autoIndent"
         static let inlineModelEnabled = "completion.inlineModelEnabled"
         static let inlineModel = "completion.inlineModel"
+        static let riverGPTVersion = "model.rivergpt.version"
+        static let riverGPTVersionLabel = "model.rivergpt.label"
+        static let riverGPTLightVersion = "model.rivergpt.light.version"
+        static let riverGPTLightVersionLabel = "model.rivergpt.light.label"
         static let inlayHintsEnabled = "editor.inlayHints"
         static let disabledPluginIDs = "plugins.disabled"
         static let pluginPanelWidth = "plugins.panel.width"
@@ -126,6 +137,10 @@ public final class SettingsStore: ObservableObject {
             Keys.autoIndent: true,
             Keys.inlineModelEnabled: true,
             Keys.inlineModel: "",
+            Keys.riverGPTVersion: 4,
+            Keys.riverGPTVersionLabel: "v4",
+            Keys.riverGPTLightVersion: 3,
+            Keys.riverGPTLightVersionLabel: "v3",
             Keys.inlayHintsEnabled: true,
             Keys.disabledPluginIDs: [String](),
             // 240 is wide enough for the analysis panel's sentences without crowding the
@@ -144,6 +159,10 @@ public final class SettingsStore: ObservableObject {
 
         pluginPanelWidth = CGFloat(defaults.double(forKey: Keys.pluginPanelWidth))
         lastPluginPanelWidth = CGFloat(defaults.double(forKey: Keys.pluginPanelLastWidth))
+        riverGPTVersion = defaults.integer(forKey: Keys.riverGPTVersion)
+        riverGPTVersionLabel = defaults.string(forKey: Keys.riverGPTVersionLabel) ?? "v4"
+        riverGPTLightVersion = defaults.integer(forKey: Keys.riverGPTLightVersion)
+        riverGPTLightVersionLabel = defaults.string(forKey: Keys.riverGPTLightVersionLabel) ?? "v3"
         fontSize = defaults.double(forKey: Keys.fontSize)
         indentWidth = defaults.integer(forKey: Keys.indentWidth)
         indentWithTabs = defaults.bool(forKey: Keys.indentWithTabs)

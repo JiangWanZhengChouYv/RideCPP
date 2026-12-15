@@ -218,6 +218,11 @@
 "settings.prediction.noModel" = "No local model yet. Download RiverGPT-Coder below.";
 "settings.prediction.rivergpt.install" = "Download and install";
 "settings.prediction.rivergpt.installed" = "Installed";
+"settings.prediction.rivergpt.version" = "Version %@";
+"settings.prediction.rivergpt.checkUpdate" = "Check for Updates";
+"settings.prediction.rivergpt.checkingVersion" = "Checking the latest model version…";
+"settings.prediction.rivergpt.update" = "Update to %@";
+"settings.prediction.rivergpt.upToDate" = "Up to date (%@)";
 "settings.prediction.rivergpt.use" = "Use this model";
 "settings.prediction.rivergpt.downloading" = "Downloading from %@…";
 "settings.prediction.rivergpt.checking" = "Checking the local copy…";

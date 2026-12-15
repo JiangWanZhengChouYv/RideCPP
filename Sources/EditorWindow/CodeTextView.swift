@@ -183,6 +183,7 @@ public final class CodeTextView: NSTextView {
         textContainer?.widthTracksTextView = true
         textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
         textContainer?.lineFragmentPadding = 4
+        layoutManager?.delegate = self
     }
 
     /// Applies a font size to existing text as well as future typing.
@@ -455,7 +456,10 @@ public final class CodeTextView: NSTextView {
             panel.acceptSelection()
             return true
         case 48:  // tab
-            panel.acceptSelection()
+            // Route through `insertTab` so a visible inline suggestion wins over
+            // the open list, no matter whether Tab arrives as a key event or
+            // through the responder chain.
+            insertTab(nil)
             return true
         case 53:  // escape
             panel.cancel()

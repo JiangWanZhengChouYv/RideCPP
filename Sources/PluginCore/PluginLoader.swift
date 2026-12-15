@@ -166,6 +166,14 @@ public final class PluginLoader {
             let detail = dlerror().map { String(cString: $0) } ?? "dlopen failed"
             return .failure(.openFailed(detail))
         }
+        // Told before the entry call: a plugin that needs its own folder to describe
+        // itself can then answer correctly.
+        if let environment = dlsym(handle, PluginABI.environmentSymbol) {
+            typealias EnvironmentFunction = @convention(c) (UnsafePointer<CChar>?) -> Void
+            let function = unsafeBitCast(environment, to: EnvironmentFunction.self)
+            let payload = PluginABI.encodeEnvironment(id: id, directory: directory.path)
+            payload.withCString { function($0) }
+        }
         guard let symbol = dlsym(handle, PluginABI.entrySymbol) else {
             return .failure(.symbolMissing)
         }

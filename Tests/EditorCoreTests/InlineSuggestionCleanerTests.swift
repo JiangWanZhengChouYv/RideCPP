@@ -92,6 +92,36 @@ final class InlineSuggestionCleanerTests: XCTestCase {
                        " {\n    a();\n    }")
     }
 
+    /// A multi-line body may be followed by another statement: the lines belong
+    /// to one continuation, and Tab inserts them together.
+    func testKeepsAMultiLineConstructAndTheStatementAfterIt() {
+        let suggestion = "for (int i = 0; i < n; ++i) {\n"
+            + "        sum += i;\n"
+            + "    }\n"
+            + "    cout << sum;"
+        XCTAssertEqual(clean(suggestion), suggestion)
+    }
+
+    /// A single-line answer still stops at one statement.
+    func testSingleLineAnswerStillStopsAtOneStatement() {
+        XCTAssertEqual(clean("a = 1; b = 2;"), "a = 1;")
+    }
+
+    /// Opening the same line the document already has would duplicate it.
+    func testRejectsAMultiLineEchoOfTheFollowingLine() {
+        let following = "\n    cout << sum;\n}"
+        let suggestion = "    cout << sum;\n}"
+        XCTAssertEqual(clean(suggestion, following: following), "")
+    }
+
+    /// A model that loops on one expression must not paint the loop as ghost text.
+    func testRejectsARepeatedExpression() {
+        let looped = "sum += i * (n - i) * (n - i) * (n - i) * (n - i) * (n - i) * (n - i);"
+        XCTAssertEqual(clean(looped), "")
+        let repeatedLines = "cout << x;\ncout << x;\ncout << x;\ncout << x;"
+        XCTAssertEqual(clean(repeatedLines), "")
+    }
+
     /// A suggestion that legitimately ends before the suffix's punctuation is
     /// left alone.
     func testDoesNotTouchUnrelatedText() {
@@ -103,5 +133,39 @@ final class InlineSuggestionCleanerTests: XCTestCase {
         XCTAssertEqual(clean("x; \r\n"), "x;")
         XCTAssertEqual(clean(""), "")
         XCTAssertEqual(clean("   "), "")
+    }
+
+    // MARK: - Balancing brackets on accept
+
+    func testBalanceLeavesCompleteTextAlone() {
+        XCTAssertEqual(InlineSuggestionCleaner.balance("a = f(x[i]);"), "a = f(x[i]);")
+        XCTAssertEqual(InlineSuggestionCleaner.balance("if (x) {\n    y();\n}"), "if (x) {\n    y();\n}")
+    }
+
+    func testBalanceClosesAnOpenBlockOnItsOwnLine() {
+        XCTAssertEqual(InlineSuggestionCleaner.balance("if (x) {", baseIndent: "    "),
+                       "if (x) {\n    }")
+        XCTAssertEqual(InlineSuggestionCleaner.balance("for (int i = 0; i < n; i++) {\n    sum += i;"),
+                       "for (int i = 0; i < n; i++) {\n    sum += i;\n}")
+    }
+
+    func testBalanceClosesNestedBracesWithIndentation() {
+        XCTAssertEqual(InlineSuggestionCleaner.balance("if (a) {\n    if (b) {"),
+                       "if (a) {\n    if (b) {\n    }\n}")
+    }
+
+    func testBalanceClosesParensAndBracketsInline() {
+        XCTAssertEqual(InlineSuggestionCleaner.balance("foo("), "foo()")
+        XCTAssertEqual(InlineSuggestionCleaner.balance("foo(bar["), "foo(bar[])")
+        XCTAssertEqual(InlineSuggestionCleaner.balance("if (x > 0) {\n    a = f(x"), "if (x > 0) {\n    a = f(x)\n}")
+    }
+
+    func testBalanceIgnoresBracketsInStringsAndComments() {
+        XCTAssertEqual(InlineSuggestionCleaner.balance("cout << \"{\";"), "cout << \"{\";")
+        XCTAssertEqual(InlineSuggestionCleaner.balance("char c = '{';"), "char c = '{';")
+        XCTAssertEqual(InlineSuggestionCleaner.balance("x = 1; // ("), "x = 1; // (")
+        XCTAssertEqual(InlineSuggestionCleaner.balance("x = 1; /* ["), "x = 1; /* [")
+        XCTAssertEqual(InlineSuggestionCleaner.balance("if (x) { // (\n    y();"),
+                       "if (x) { // (\n    y();\n}")
     }
 }

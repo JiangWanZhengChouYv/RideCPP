@@ -42,6 +42,14 @@ public enum PluginABI {
     /// Gives the plugin the real UI objects. Required only when it declares `ui`.
     public static let uiSymbol = "ridecpp_plugin_ui"
 
+    /// Tells the plugin where its own folder is. Optional.
+    ///
+    /// The library is loaded from a private copy in the temporary directory, so a plugin
+    /// that bundles resources (a web page, a stylesheet) cannot find them from its own
+    /// image path. This symbol is optional and additive: plugins that do not export it
+    /// are unaffected.
+    public static let environmentSymbol = "ridecpp_plugin_environment"
+
     /// Releases whatever the plugin attached through the UI interface.
     public static let uiTeardownSymbol = "ridecpp_plugin_ui_teardown"
 
@@ -144,6 +152,14 @@ public enum PluginABI {
 // MARK: - Parsing the descriptor
 
 public extension PluginABI {
+
+    /// The payload handed to `ridecpp_plugin_environment`.
+    static func encodeEnvironment(id: String, directory: String) -> String {
+        let object: [String: Any] = ["id": id, "directory": directory]
+        guard let data = try? JSONSerialization.data(withJSONObject: object),
+              let text = String(data: data, encoding: .utf8) else { return "{}" }
+        return text
+    }
 
     enum ParseFailure: Error, Equatable {
         case notJSON

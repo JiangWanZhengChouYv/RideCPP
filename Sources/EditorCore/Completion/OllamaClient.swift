@@ -45,7 +45,7 @@ public final class OllamaClient {
         public init(host: String = "http://127.0.0.1:11434",
                     preferredModels: [String] = OllamaClient.defaultModels,
                     timeout: TimeInterval = 4,
-                    maximumTokens: Int = 32) {
+                    maximumTokens: Int = 96) {
             self.host = host
             self.preferredModels = preferredModels
             self.timeout = timeout

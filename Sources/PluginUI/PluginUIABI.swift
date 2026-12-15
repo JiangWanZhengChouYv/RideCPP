@@ -22,7 +22,10 @@ public enum PluginUIABI {
     /// 2 adds `panelHost` to the context. The field was appended, but `version` now sits
     /// after it, so a plugin built for version 1 would read the version from the wrong
     /// offset — hence a new version rather than a silent addition.
-    public static let version = 2
+    ///
+    /// 3 appends `documentPath` **after** `version`, which older plugins never read, so
+    /// they stay compatible.
+    public static let version = 3
 
     /// The context handed to a plugin's UI entry point.
     ///
@@ -48,16 +51,24 @@ public enum PluginUIABI {
         public var panelHost: UnsafeMutableRawPointer?
         /// Version of the interface this context was built for.
         public var version: Int
+        /// Path of the document this editor shows, valid for the duration of the call.
+        ///
+        /// The window title is the *selected* tab's title, so a plugin that keyed off it
+        /// showed whichever file was in front instead of the one its panel belonged to.
+        /// nil for an unsaved document.
+        public var documentPath: UnsafePointer<CChar>?
 
         public init(window: UnsafeMutableRawPointer?, scrollView: UnsafeMutableRawPointer?,
                     textView: UnsafeMutableRawPointer?, backdrop: UnsafeMutableRawPointer?,
-                    panelHost: UnsafeMutableRawPointer?, version: Int) {
+                    panelHost: UnsafeMutableRawPointer?, version: Int,
+                    documentPath: UnsafePointer<CChar>? = nil) {
             self.window = window
             self.scrollView = scrollView
             self.textView = textView
             self.backdrop = backdrop
             self.panelHost = panelHost
             self.version = version
+            self.documentPath = documentPath
         }
     }
 
@@ -93,15 +104,18 @@ public extension PluginUIABI {
         public let backdrop: BackdropView?
         /// An empty view beside the editor for a plugin's own panel.
         public let panelHost: NSView?
+        /// The document this editor shows, when it has been saved.
+        public let documentPath: String?
 
         public init(window: NSWindow?, scrollView: NSScrollView?,
                     textView: NSTextView?, backdrop: BackdropView?,
-                    panelHost: NSView? = nil) {
+                    panelHost: NSView? = nil, documentPath: String? = nil) {
             self.window = window
             self.scrollView = scrollView
             self.textView = textView
             self.backdrop = backdrop
             self.panelHost = panelHost
+            self.documentPath = documentPath
         }
 
         /// Runs `body` with a context whose pointers refer to these objects.
@@ -109,14 +123,19 @@ public extension PluginUIABI {
         /// The pointers are unretained: they are valid for the call because the
         /// objects are held by this instance, which outlives it.
         public func withContext(_ body: (UnsafeRawPointer?) -> Int32) -> Int32 {
-            var context = Context(
-                window: window.map { Unmanaged.passUnretained($0).toOpaque() },
-                scrollView: scrollView.map { Unmanaged.passUnretained($0).toOpaque() },
-                textView: textView.map { Unmanaged.passUnretained($0).toOpaque() },
-                backdrop: backdrop.map { Unmanaged.passUnretained($0).toOpaque() },
-                panelHost: panelHost.map { Unmanaged.passUnretained($0).toOpaque() },
-                version: PluginUIABI.version)
-            return withUnsafePointer(to: &context) { body(UnsafeRawPointer($0)) }
+            func call(_ documentPath: UnsafePointer<CChar>?) -> Int32 {
+                var context = Context(
+                    window: window.map { Unmanaged.passUnretained($0).toOpaque() },
+                    scrollView: scrollView.map { Unmanaged.passUnretained($0).toOpaque() },
+                    textView: textView.map { Unmanaged.passUnretained($0).toOpaque() },
+                    backdrop: backdrop.map { Unmanaged.passUnretained($0).toOpaque() },
+                    panelHost: panelHost.map { Unmanaged.passUnretained($0).toOpaque() },
+                    version: PluginUIABI.version,
+                    documentPath: documentPath)
+                return withUnsafePointer(to: &context) { body(UnsafeRawPointer($0)) }
+            }
+            guard let documentPath else { return call(nil) }
+            return documentPath.withCString { call($0) }
         }
     }
 }

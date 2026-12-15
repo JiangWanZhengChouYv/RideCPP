@@ -200,10 +200,44 @@ public func pullInlineModel(progress: @escaping (Double?, String) -> Void,
 /// Downloads RiverGPT-Coder from ModelScope, falling back to Hugging Face, and
 /// imports the GGUF into Ollama.
 public func installRiverGPTModel(variant: RiverGPTModelInstaller.Variant = .standard,
+                                 version: RiverGPTModelVersion? = nil,
                                  progress: @escaping (Double, String) -> Void,
                                  completion: @escaping (Result<Void, Error>) -> Void) {
+    // Without an explicit version, ask the repository first so a fresh install gets
+    // the newest build; a failed check falls back to the one shipped in the app.
+    guard let version else {
+        progress(0, L10n.t("settings.prediction.rivergpt.checkingVersion"))
+        RiverGPTModelInstaller.fetchVersion(variant: variant) { [weak self] remote in
+            DispatchQueue.main.async {
+                self?.startRiverGPTInstall(variant: variant, version: remote,
+                                           progress: progress, completion: completion)
+            }
+        }
+        return
+    }
+    startRiverGPTInstall(variant: variant, version: version,
+                         progress: progress, completion: completion)
+}
+
+/// Returns the repository version when it is newer than the one on disk.
+public func checkRiverGPTUpdate(variant: RiverGPTModelInstaller.Variant = .standard,
+                                completion: @escaping (RiverGPTModelVersion?) -> Void) {
+    RiverGPTModelInstaller.fetchVersion(variant: variant) { [weak self] remote in
+        DispatchQueue.main.async {
+            guard let self else { completion(nil); return }
+            let installed = variant == .standard
+                ? self.settings.riverGPTVersion : self.settings.riverGPTLightVersion
+            completion(remote.flatMap { $0.version > installed ? $0 : nil })
+        }
+    }
+}
+
+private func startRiverGPTInstall(variant: RiverGPTModelInstaller.Variant,
+                                  version: RiverGPTModelVersion?,
+                                  progress: @escaping (Double, String) -> Void,
+                                  completion: @escaping (Result<Void, Error>) -> Void) {
     riverGPTInstaller?.cancel()
-    let installer = RiverGPTModelInstaller(variant: variant)
+    let installer = RiverGPTModelInstaller(variant: variant, version: version)
     riverGPTInstaller = installer
     installer.onProgress = { fraction, source in
         let status: String
@@ -230,6 +264,7 @@ public func installRiverGPTModel(variant: RiverGPTModelInstaller.Variant = .stan
                     self.riverGPTInstaller = nil
                     if case .success = result {
                         self.settings.inlineModel = variant.ollamaName
+                        self.recordInstalledVersion(variant: variant, version: version)
                         self.refreshOllamaAvailability()
                     }
                     completion(result)
@@ -243,6 +278,20 @@ public func installRiverGPTModel(variant: RiverGPTModelInstaller.Variant = .stan
         }
     }
     installer.start()
+}
+
+private func recordInstalledVersion(variant: RiverGPTModelInstaller.Variant,
+                                    version: RiverGPTModelVersion?) {
+    let number = version?.version ?? variant.builtInVersion
+    let label = version?.label ?? variant.builtInLabel
+    switch variant {
+    case .standard:
+        settings.riverGPTVersion = number
+        settings.riverGPTVersionLabel = label
+    case .light:
+        settings.riverGPTLightVersion = number
+        settings.riverGPTLightVersionLabel = label
+    }
 }
 
 /// Whether Ollama already has the RiverGPT-Coder model.
@@ -268,18 +317,23 @@ public var isRiverGPTLightInstalled: Bool {
     // discarded and no suggestion ever appeared.
     let generation = inlineSuggestionGeneration
     ollama.complete(model: model, prefix: prefix, suffix: suffix) { [weak self, weak document] text in
-        guard let self, let document, !text.isEmpty,
-              self.inlineSuggestionGeneration == generation,
-              self.selectedDocument === document else { return }
-        // Never overwrite something the user already accepted or typed past.
-        //
-        // Note the absence of a `hasSuggestion` check here: that required an
-        // offline suggestion to already exist, so turning the model on produced
-        // nothing whenever the predictor had no guess — which is most of the
-        // time. The model's answer is itself the suggestion in that case.
-        let tv = document.engine.textView
-        guard tv.selectedRange().length == 0 else { return }
-        tv.showSuggestion(text)
+        guard !text.isEmpty else { return }
+        // The URLSession callback arrives on a background queue; touching the
+        // text view or invalidating its layout there crashes AppKit.
+        DispatchQueue.main.async { [weak self, weak document] in
+            guard let self, let document,
+                  self.inlineSuggestionGeneration == generation,
+                  self.selectedDocument === document else { return }
+            // Never overwrite something the user already accepted or typed past.
+            //
+            // Note the absence of a `hasSuggestion` check here: that required an
+            // offline suggestion to already exist, so turning the model on produced
+            // nothing whenever the predictor had no guess — which is most of the
+            // time. The model's answer is itself the suggestion in that case.
+            let tv = document.engine.textView
+            guard tv.selectedRange().length == 0 else { return }
+            tv.showSuggestion(text)
+        }
     }
 }
 

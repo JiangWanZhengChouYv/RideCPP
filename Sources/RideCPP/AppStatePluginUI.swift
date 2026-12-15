@@ -4,6 +4,16 @@ import EditorWindow
 import PluginCore
 import PluginUI
 
+/// Posted by a plugin to open a document in the current window.
+///
+/// Documented in `PluginCore` so plugins and this observer agree on the names.
+enum PluginFileOpen {
+    static let notification = "RideCPP.openDocuments"
+    static let urlsKey = "urls"
+}
+
+private var pluginOpenDocumentsObserver: NSObjectProtocol?
+
 extension AppState {
 
     /// Attaches plugin UI to a document once its editor has a real view hierarchy.
@@ -31,6 +41,18 @@ extension AppState {
             guard let self else { return }
             self.pluginPanelAvailable = self.pluginCenter.panelPluginsLoaded
             self.attachPluginUIToOpenDocuments()
+        }
+        // How a plugin asks for a file to be opened. Going through the app delegate's
+        // `application(_:open:)` is the LaunchServices path, and SwiftUI's WindowGroup
+        // answers it with a whole new window; this opens a tab in the existing one.
+        if pluginOpenDocumentsObserver == nil {
+            pluginOpenDocumentsObserver = NotificationCenter.default.addObserver(
+                forName: Notification.Name(PluginFileOpen.notification),
+                object: nil, queue: .main) { [weak self] notification in
+                    guard let urls = notification.userInfo?[PluginFileOpen.urlsKey] as? [URL],
+                          !urls.isEmpty else { return }
+                    self?.open(urls: urls)
+                }
         }
     }
 

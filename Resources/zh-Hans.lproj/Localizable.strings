@@ -218,6 +218,11 @@
 "settings.prediction.noModel" = "还没有可用的本地模型。可以从下方下载 RiverGPT-Coder。";
 "settings.prediction.rivergpt.install" = "下载并安装";
 "settings.prediction.rivergpt.installed" = "已安装";
+"settings.prediction.rivergpt.version" = "当前版本 %@";
+"settings.prediction.rivergpt.checkUpdate" = "检查更新";
+"settings.prediction.rivergpt.checkingVersion" = "正在检查最新模型版本…";
+"settings.prediction.rivergpt.update" = "更新到 %@";
+"settings.prediction.rivergpt.upToDate" = "已是最新版本（%@）";
 "settings.prediction.rivergpt.use" = "使用此模型";
 "settings.prediction.rivergpt.downloading" = "正在从 %@ 下载…";
 "settings.prediction.rivergpt.checking" = "正在校验本地文件…";

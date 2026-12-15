@@ -15,20 +15,34 @@ public func acceptSuggestion() -> Bool {
     let caret = selectedRange()
     // Re-indent continuation lines to match the caret's column, so a
     // multi-line suggestion does not land flush against the left margin.
-    let indented = reindent(text, at: caret.location)
+    let indented = preparedSuggestion(text, at: caret.location)
+    refreshInlineSuggestionLayout()
     insertText(indented, replacementRange: caret)
     onAcceptSuggestion?()
     return true
+}
+
+/// The exact text Tab would insert: aligned with the caret and closed.
+func preparedSuggestion(_ suggestion: String, at offset: Int) -> String {
+    let indented = reindent(suggestion, at: offset)
+    return InlineSuggestionCleaner.balance(indented, baseIndent: lineIndent(at: offset))
+}
+
+/// Leading whitespace of the document line containing `offset`.
+func lineIndent(at offset: Int) -> String {
+    let ns = string as NSString
+    guard offset <= ns.length else { return "" }
+    let lineRange = ns.lineRange(for: NSRange(location: offset, length: 0))
+    let beforeCaret = ns.substring(with: NSRange(location: lineRange.location,
+                                                 length: offset - lineRange.location))
+    return String(beforeCaret.prefix { $0 == " " || $0 == "\t" })
 }
 
 /// Aligns the second and later lines of a suggestion with the caret.
 func reindent(_ suggestion: String, at offset: Int) -> String {
     let ns = string as NSString
     guard suggestion.contains("\n"), offset <= ns.length else { return suggestion }
-    let lineRange = ns.lineRange(for: NSRange(location: offset, length: 0))
-    let beforeCaret = ns.substring(with: NSRange(location: lineRange.location,
-                                                 length: offset - lineRange.location))
-    let indent = String(beforeCaret.prefix { $0 == " " || $0 == "\t" })
+    let indent = lineIndent(at: offset)
     guard !indent.isEmpty else { return suggestion }
     var lines = suggestion.components(separatedBy: "\n")
     guard lines.count > 1 else { return suggestion }
@@ -73,12 +87,26 @@ public func requestSuggestionNow() {
     let lineRange = ns.lineRange(for: NSRange(location: caret, length: 0))
     let beforeCaret = ns.substring(with: NSRange(location: lineRange.location,
                                                  length: caret - lineRange.location))
-    let trimmed = beforeCaret.trimmingCharacters(in: .whitespaces)
-    guard !trimmed.isEmpty, !trimmed.hasPrefix("//"), !trimmed.hasPrefix("#") else {
+    var trimmed = beforeCaret.trimmingCharacters(in: .whitespaces)
+    if trimmed.isEmpty {
+        // The line right after any non-empty line is exactly where the next
+        // statement goes — that is the moment a completion is most useful, and
+        // withholding it here made the feature feel absent.
+        let previous = ns.substring(to: lineRange.location)
+            .components(separatedBy: "\n")
+            .last { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard previous != nil else {
+            return dismissSuggestion()
+        }
+        trimmed = "{"
+    }
+    guard !trimmed.hasPrefix("//"), !trimmed.hasPrefix("#") else {
         return dismissSuggestion()
     }
     // A line that already ends a statement is finished; nothing to continue.
-    if trimmed.hasSuffix(";") || trimmed.hasSuffix("}") || trimmed.hasSuffix("{") {
+    // `{` is *not* among them any more: the body that follows is the useful
+    // multi-line suggestion.
+    if trimmed.hasSuffix(";") || trimmed.hasSuffix("}") {
         return dismissSuggestion()
     }
     // The model was trained on a file-level FIM context, not one line. Send the
@@ -110,7 +138,7 @@ static let contextSuffixLimit = 900
 public func dismissSuggestion() {
     guard inlineSuggestion.isVisible else { return }
     inlineSuggestion.clear()
-    needsDisplay = true
+    refreshInlineSuggestionLayout()
 }
 
     /// Paints the predicted continuation as ghost text at the caret.
@@ -162,7 +190,7 @@ public func showSuggestion(_ text: String?) {
     let offset = selectedRange().location
     guard let text, !text.isEmpty else {
         inlineSuggestion.clear()
-        needsDisplay = true
+        refreshInlineSuggestionLayout()
         return
     }
     // Strip the part the model echoed from the text after the caret, and stop
@@ -174,12 +202,62 @@ public func showSuggestion(_ text: String?) {
     let cleaned = InlineSuggestionCleaner.clean(text, following: following)
     guard !cleaned.isEmpty else {
         inlineSuggestion.clear()
-        needsDisplay = true
+        refreshInlineSuggestionLayout()
         return
     }
     inlineSuggestion.offer(cleaned, at: offset)
-    needsDisplay = true
+    refreshInlineSuggestionLayout()
 }
 
 public var hasSuggestion: Bool { inlineSuggestion.isVisible }
+
+/// Reserves vertical space under the caret line for extra ghost-text lines.
+///
+/// The document text is untouched: the layout manager temporarily makes the
+/// caret's line fragment taller, which pushes every following line down as if
+/// the suggestion had already been inserted.
+func refreshInlineSuggestionLayout() {
+    guard let layoutManager else { return }
+    let ns = string as NSString
+    let offset = min(max(0, inlineSuggestion.anchor), ns.length)
+    let lineRange = ns.lineRange(for: NSRange(location: offset, length: 0))
+    if inlineSuggestion.isVisible {
+        inlineSuggestion.spacerGlyphRange = layoutManager.glyphRange(
+            forCharacterRange: lineRange, actualCharacterRange: nil)
+    } else {
+        inlineSuggestion.spacerGlyphRange = nil
+    }
+    let remaining = max(0, ns.length - lineRange.location)
+    if remaining > 0 {
+        let range = NSRange(location: lineRange.location, length: remaining)
+        layoutManager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+    }
+    needsDisplay = true
+}
+
+/// Number of lines the preview will draw for the current suggestion.
+func inlineSuggestionDisplayLineCount() -> Int {
+    guard inlineSuggestion.isVisible else { return 0 }
+    let display = preparedSuggestion(inlineSuggestion.text, at: inlineSuggestion.anchor)
+    return display.components(separatedBy: "\n").count
+}
+}
+
+extension CodeTextView: NSLayoutManagerDelegate {
+    public func layoutManager(_ layoutManager: NSLayoutManager,
+                              shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
+                              lineFragmentUsedRect: UnsafeMutablePointer<NSRect>,
+                              baselineOffset: UnsafeMutablePointer<CGFloat>,
+                              in textContainer: NSTextContainer,
+                              forGlyphRange glyphRange: NSRange) -> Bool {
+        guard let target = inlineSuggestion.spacerGlyphRange,
+              glyphRange.location == target.location,
+              inlineSuggestion.isVisible else { return false }
+        let lines = inlineSuggestionDisplayLineCount()
+        guard lines > 1 else { return false }
+        let font = self.font ?? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+        let lineHeight = layoutManager.defaultLineHeight(for: font)
+        lineFragmentRect.pointee.size.height += CGFloat(lines - 1) * lineHeight
+        return true
+    }
 }

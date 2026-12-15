@@ -11,16 +11,26 @@ import PluginUI
 @MainActor
 public final class PluginUIHost {
 
-
     /// What one plugin attached, so teardown can undo it.
     private struct Attachment {
         let teardown: PluginUIABI.TeardownFunction?
         let backdrop: BackdropView
     }
 
-    private var attachments: [String: Attachment] = [:]
+    /// One attachment per plugin **per editor**: a plugin that draws a panel has to draw
+    /// it in every tab. Keying only by plugin id meant attaching to a second document
+    /// tore down the first document's panel, so only the tab that happened to attach
+    /// last had one.
+    private struct AttachmentKey: Hashable {
+        let engine: ObjectIdentifier
+        let plugin: String
+    }
+
+    private var attachments: [AttachmentKey: Attachment] = [:]
     /// The backdrop per editor, created on first use.
     private var backdrops: [ObjectIdentifier: BackdropView] = [:]
+    /// The tabbed strip each panel plugin was added to, so detaching can remove its tab.
+    private var panelTabs: [AttachmentKey: PluginPanelTabsView] = [:]
 
     public init() {}
 
@@ -31,28 +41,55 @@ public final class PluginUIHost {
     /// here, so this is only called for a plugin that has one.
     @discardableResult
     public func attach(plugin: PluginLoader.LoadedPlugin,
+                       title: String,
                        entry: PluginUIABI.EntryFunction,
                        teardown: PluginUIABI.TeardownFunction?,
                        window: NSWindow?,
                        engine: EditorEngine) -> Bool {
         // One backdrop per editor, reused across reloads so repeated attaches do not
         // stack layers on top of each other.
-        let key = ObjectIdentifier(engine)
-        let backdrop = backdrops[key] ?? makeBackdrop(for: engine)
-        backdrops[key] = backdrop
+        let engineKey = ObjectIdentifier(engine)
+        let key = AttachmentKey(engine: engineKey, plugin: plugin.id)
+        let backdrop = backdrops[engineKey] ?? makeBackdrop(for: engine)
+        backdrops[engineKey] = backdrop
+        // Re-attaching to this editor replaces what this plugin had here, and only here.
+        // The plugin's teardown is global (it takes no arguments), so calling it here
+        // would remove the panel from the other tabs too; dropping the slot is enough.
+        detach(key: key, notifyPlugin: false)
 
         // The panel host is the editor container's reserved strip, not the window or the
         // scroll view: those belong to the editor, and a plugin adding to them broke the
         // text layout badly enough that the code stopped drawing.
         let container = engine.scrollView.enclosingEditorContainer
         let panelHost = container?.pluginPanelHost
+        // Each plugin fills its own slot inside the tab strip; both adding straight to
+        // the strip made the second panel cover the first.
+        let tabs = panelHost.map { host -> PluginPanelTabsView in
+            if let existing = host.subviews.compactMap({ $0 as? PluginPanelTabsView }).first {
+                return existing
+            }
+            let view = PluginPanelTabsView(frame: host.bounds)
+            view.autoresizingMask = [.width, .height]
+            host.addSubview(view)
+            return view
+        }
         let attachment = PluginUIABI.Attachment(
             window: window,
             scrollView: engine.scrollView,
             textView: engine.textView,
             backdrop: backdrop,
-            panelHost: panelHost)
+            panelHost: tabs?.slot(for: plugin.id, title: title),
+            documentPath: engine.textView.documentFileURL?.path)
         let attached = attachment.withContext { entry($0) } != 0
+        if let tabs {
+            if attached {
+                panelTabs[key] = tabs
+                tabs.select(id: plugin.id)
+            } else {
+                tabs.dropIfEmpty(id: plugin.id)
+                if tabs.panelIDs.isEmpty { tabs.removeFromSuperview() }
+            }
+        }
         // The width is decided after the call, not before: a plugin that declines to
         // attach must not leave the editor 240 points narrower for nothing.
         if attached, let container {
@@ -64,8 +101,7 @@ public final class PluginUIHost {
             container.setPluginPanelWidth(wanted ? rememberedPanelWidth() : 0)
         }
         guard attached else { return false }
-        detach(pluginID: plugin.id)
-        attachments[plugin.id] = Attachment(teardown: teardown, backdrop: backdrop)
+        attachments[key] = Attachment(teardown: teardown, backdrop: backdrop)
         return true
     }
 
@@ -76,14 +112,29 @@ public final class PluginUIHost {
         return min(max(stored, PluginPanelDivider.minimumWidth), PluginPanelDivider.maximumWidth)
     }
 
-    /// Undoes whatever a plugin attached.
+    /// Undoes whatever a plugin attached in every editor.
     public func detach(pluginID: String) {
-        guard let attachment = attachments.removeValue(forKey: pluginID) else { return }
-        attachment.teardown?()
+        var teardown: PluginUIABI.TeardownFunction?
+        for key in attachments.keys.filter({ $0.plugin == pluginID }) {
+            if let attachment = attachments[key] { teardown = attachment.teardown ?? teardown }
+            detach(key: key, notifyPlugin: false)
+        }
+        // Called once: the plugin's teardown has no arguments and undoes everything it
+        // attached, so running it per editor would repeat the same work.
+        teardown?()
+    }
+
+    private func detach(key: AttachmentKey, notifyPlugin: Bool) {
+        guard let attachment = attachments.removeValue(forKey: key) else { return }
+        if notifyPlugin { attachment.teardown?() }
         // The plugin owns what it put in the backdrop; clearing it is the one thing
         // the host can do without guessing at the plugin's internals.
         attachment.backdrop.isHidden = true
         attachment.backdrop.image = nil
+        if let tabs = panelTabs.removeValue(forKey: key) {
+            tabs.remove(id: key.plugin)
+            if tabs.panelIDs.isEmpty { tabs.removeFromSuperview() }
+        }
     }
 
     /// Brings an editor's backdrop forward so a plugin can draw on it.
