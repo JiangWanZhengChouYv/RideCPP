@@ -53,6 +53,8 @@ public final class EditorEngine {
         scrollView.rulersVisible = showLineNumbers
         scrollView.verticalRulerView = ruler
         scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(highlighter, selector: #selector(SyntaxHighlighter.viewportChanged),
+                                               name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
 
         textView.onTextChange = { [weak self] in
             self?.textDidChange()
@@ -64,6 +66,10 @@ public final class EditorEngine {
         textView.onSelectionChange = { [weak self] in
             guard let self else { return }
             self.ruler.needsDisplay = true
+            let suggestion = self.textView.inlineSuggestion
+            if suggestion.isVisible && self.textView.selectedRange() != NSRange(location: suggestion.anchor, length: 0) {
+                self.textView.dismissSuggestion()
+            }
             self.onCaretChange?()
             // Moving into a different argument changes which parameter is active.
             self.textView.onSignatureQuery?()

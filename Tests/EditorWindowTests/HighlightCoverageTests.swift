@@ -109,4 +109,27 @@ final class HighlightCoverageTests: XCTestCase {
         XCTAssertEqual(styledCount(engine), baseline,
                        "characters that held a diagnostic must be highlighted again")
     }
+
+    func testAsciiUnderOneMiBIsHighlightedThroughTheEnd() {
+        let engine = EditorEngine(settings: EditSettings())
+        let prefix = String(repeating: "// comment padding for a source line\n", count: 16_000)
+        engine.load(text: prefix + "int value;", undoManager: UndoManager())
+        XCTAssertNotNil(engine.textView.layoutManager?.temporaryAttribute(
+            .foregroundColor, atCharacterIndex: prefix.utf8.count, effectiveRange: nil))
+    }
+
+    func testScrollingLargeFileHighlightsNewViewport() {
+        let engine = EditorEngine(settings: EditSettings())
+        engine.scrollView.frame = NSRect(x: 0, y: 0, width: 700, height: 300)
+        engine.scrollView.layoutSubtreeIfNeeded()
+        let prefix = String(repeating: "// " + String(repeating: "x", count: 68) + "\n", count: 30_000)
+        engine.load(text: prefix + "int value;", undoManager: UndoManager())
+        let view = engine.textView
+        let index = prefix.utf8.count
+        XCTAssertNil(view.layoutManager?.temporaryAttribute(.foregroundColor, atCharacterIndex: index, effectiveRange: nil))
+        view.scrollRangeToVisible(NSRange(location: index, length: 1))
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        XCTAssertNotNil(view.layoutManager?.temporaryAttribute(
+            .foregroundColor, atCharacterIndex: index, effectiveRange: nil))
+    }
 }

@@ -42,9 +42,7 @@ extension AppState {
             self.pluginPanelAvailable = self.pluginCenter.panelPluginsLoaded
             self.attachPluginUIToOpenDocuments()
         }
-        // How a plugin asks for a file to be opened. Going through the app delegate's
-        // `application(_:open:)` is the LaunchServices path, and SwiftUI's WindowGroup
-        // answers it with a whole new window; this opens a tab in the existing one.
+        // Plugin requests open tabs directly without a LaunchServices round trip.
         if pluginOpenDocumentsObserver == nil {
             pluginOpenDocumentsObserver = NotificationCenter.default.addObserver(
                 forName: Notification.Name(PluginFileOpen.notification),

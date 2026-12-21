@@ -315,6 +315,8 @@ public var isRiverGPTLightInstalled: Bool {
     // made each in-flight query cancel the one before it, and since the model
     // takes ~0.15 s while typing re-triggers faster than that, every answer was
     // discarded and no suggestion ever appeared.
+    let caret = document.engine.textView.selectedRange()
+    guard caret.length == 0 else { return }
     let generation = inlineSuggestionGeneration
     ollama.complete(model: model, prefix: prefix, suffix: suffix) { [weak self, weak document] text in
         guard !text.isEmpty else { return }
@@ -331,8 +333,8 @@ public var isRiverGPTLightInstalled: Bool {
             // nothing whenever the predictor had no guess — which is most of the
             // time. The model's answer is itself the suggestion in that case.
             let tv = document.engine.textView
-            guard tv.selectedRange().length == 0 else { return }
-            tv.showSuggestion(text)
+            guard self.settings.inlineModelEnabled else { return }
+            tv.showSuggestion(text, requestedAt: caret)
         }
     }
 }

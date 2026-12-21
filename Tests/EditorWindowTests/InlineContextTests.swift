@@ -32,4 +32,19 @@ final class InlineContextTests: XCTestCase {
         XCTAssertLessThanOrEqual(capturedPrefix.count, 1600)
         XCTAssertLessThanOrEqual(capturedSuffix.count, 900)
     }
+
+    func testMovedCaretRejectsPendingAndVisibleSuggestions() {
+        let engine = EditorEngine(settings: EditSettings())
+        engine.load(text: "int value", undoManager: UndoManager())
+        let view = engine.textView
+        let end = NSRange(location: 9, length: 0)
+        view.showSuggestion(" = 1;", requestedAt: end)
+        XCTAssertFalse(view.hasSuggestion)
+        view.setSelectedRange(end)
+        view.showSuggestion(" = 1;", requestedAt: end)
+        XCTAssertTrue(view.hasSuggestion)
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        XCTAssertFalse(view.acceptSuggestion())
+        XCTAssertEqual(view.string, "int value")
+    }
 }

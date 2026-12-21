@@ -186,6 +186,11 @@ public func dismissSuggestion() {
                       height: lineRect.height)
     }
 
+public func showSuggestion(_ text: String, requestedAt caret: NSRange) {
+    guard caret.length == 0, selectedRange() == caret else { return }
+    showSuggestion(text)
+}
+
 public func showSuggestion(_ text: String?) {
     let offset = selectedRange().location
     guard let text, !text.isEmpty else {

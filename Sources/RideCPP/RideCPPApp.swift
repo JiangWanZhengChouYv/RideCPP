@@ -18,7 +18,8 @@ struct RideCPPApp: App {
     private let settings = SettingsStore.shared
 
     var body: some Scene {
-        WindowGroup(L10n.appName) {
+        // Each document owns one AppKit editor, so all tabs share one window.
+        Window(L10n.appName, id: "editor") {
             ContentView()
                 .environmentObject(state)
                 .environmentObject(settings)

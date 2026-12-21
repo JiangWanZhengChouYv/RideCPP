@@ -9,12 +9,18 @@ import EditorCore
 public final class SyntaxHighlighter {
 
     /// Files bigger than this are highlighted by visible range only.
-    public static let largeFileThreshold = 2 * 1024 * 1024
+    public static let largeFileThreshold = 1024 * 1024
     /// Files bigger than this are not highlighted at all.
     public static let maximumHighlightedSize = 12 * 1024 * 1024
 
     public weak var textView: CodeTextView?
     public private(set) var lastTokenCount = 0
+
+    private var usesViewport = false
+
+    @objc func viewportChanged() {
+        if usesViewport { scheduleHighlight() }
+    }
 
     private var pendingWork: DispatchWorkItem?
     private let highlightDelay: TimeInterval = 0.06
@@ -57,14 +63,15 @@ public final class SyntaxHighlighter {
         // Clear previous colors.
         layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: fullRange)
 
-        let byteCount = nsText.length * 4
+        let byteCount = textView.string.utf8.count
+        usesViewport = byteCount > Self.largeFileThreshold && byteCount <= Self.maximumHighlightedSize
         guard byteCount <= Self.maximumHighlightedSize else {
             lastTokenCount = 0
             return
         }
 
         let source: String
-        if byteCount > Self.largeFileThreshold {
+        if usesViewport {
             // Only highlight what is on screen (plus a margin) for big files.
             let visible = textView.visibleRect
             if let container = textView.textContainer {
@@ -75,8 +82,9 @@ public final class SyntaxHighlighter {
                 guard chars.location >= 0, chars.location + chars.length <= nsText.length else {
                     return
                 }
-                source = nsText.substring(with: chars)
-                applyColors(on: source, at: chars.location, layoutManager: layoutManager)
+                let lines = nsText.lineRange(for: chars)
+                source = nsText.substring(with: lines)
+                applyColors(on: source, at: lines.location, layoutManager: layoutManager)
                 return
             }
         }
