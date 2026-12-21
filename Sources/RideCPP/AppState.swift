@@ -328,12 +328,8 @@ public final class AppState: ObservableObject {
     /// True during the acceptance checks, which must not learn from test files.
     static var isSelfTestRun: Bool { ProcessInfo.processInfo.environment["RIDECPP_SELFTEST"] != nil }
 
-    /// Called from `applicationShouldTerminate` so quitting can cancel.
-
-
     // MARK: - Updates
 
-    /// In-app update flow, owned by its own controller.
     /// Local model status and the models installed on the server, for settings.
     @Published public internal(set) var ollamaAvailability: OllamaClient.Availability?
     @Published public internal(set) var availableInlineModels: [String] = []
@@ -359,7 +355,6 @@ public final class AppState: ObservableObject {
     /// an ObservableObject the bar observes directly, and publishing it as well
     /// would invalidate every view on each keystroke in the find field.
     public let find = FindModel()
-
 
     /// Bumped when the updater changes; see `updates`.
     @Published public private(set) var updateRevision = 0

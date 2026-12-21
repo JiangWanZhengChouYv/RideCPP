@@ -221,7 +221,7 @@ final class SelfTestRunner {
                ifSnippet != nil && !inserted.contains("condition") && inserted.contains("if ()"),
                "inserted=\(escaped(String(inserted.prefix(40))))")
 
-        textView.cancelOperation(nil)
+        if textView.isShowingCompletions { textView.cancelOperation(nil) }
         view.string = ""
 
         snapshot(named: "console-idle")
