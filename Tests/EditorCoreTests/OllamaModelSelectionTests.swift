@@ -29,4 +29,14 @@ final class OllamaModelSelectionTests: XCTestCase {
         let prompt = OllamaClient.prompt(prefix: "int a", suffix: "b;")
         XCTAssertEqual(prompt, "<|fim_prefix|>int a<|fim_suffix|>b;<|fim_middle|>")
     }
+
+    func testUnreachableServiceNeverMeansMissingModel() {
+        let client = OllamaClient(config: .init(host: "http://127.0.0.1:0", timeout: 1))
+        let done = expectation(description: "unavailable")
+        client.checkAvailability { availability in
+            XCTAssertTrue(availability == .notRunning || availability == .notInstalled)
+            done.fulfill()
+        }
+        withExtendedLifetime(client) { wait(for: [done], timeout: 3) }
+    }
 }

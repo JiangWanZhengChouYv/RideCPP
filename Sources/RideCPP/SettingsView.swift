@@ -97,16 +97,13 @@ struct SettingsView: View {
                               systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                         updateControls(variant: .standard)
-                        if settings.inlineModel != RiverGPTModelInstaller.ollamaName {
+                        if settings.inlineModel != RiverGPTModelInstaller.Variant.standard.importName {
                             Button(L10n.t("settings.prediction.rivergpt.use")) {
-                                settings.inlineModel = RiverGPTModelInstaller.ollamaName
+                                settings.inlineModel = RiverGPTModelInstaller.Variant.standard.importName
                             }
                         }
                     } else {
-                        Button(L10n.t("settings.prediction.rivergpt.install")) {
-                            startRiverGPTInstall(variant: .standard)
-                        }
-                        .disabled(isInstallingRiverGPT)
+                        recoveryControl(.standard)
                     }
                     if isInstallingRiverGPT {
                         if let fraction = riverGPTFraction {
@@ -133,16 +130,13 @@ struct SettingsView: View {
                               systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                         updateControls(variant: .light)
-                        if settings.inlineModel != RiverGPTModelInstaller.Variant.light.ollamaName {
+                        if settings.inlineModel != RiverGPTModelInstaller.Variant.light.importName {
                             Button(L10n.t("settings.prediction.rivergpt.use")) {
-                                settings.inlineModel = RiverGPTModelInstaller.Variant.light.ollamaName
+                                settings.inlineModel = RiverGPTModelInstaller.Variant.light.importName
                             }
                         }
                     } else {
-                        Button(L10n.t("settings.prediction.rivergpt.install")) {
-                            startRiverGPTInstall(variant: .light)
-                        }
-                        .disabled(isInstallingRiverGPTLight)
+                        recoveryControl(.light)
                     }
                     if isInstallingRiverGPTLight {
                         if let fraction = riverGPTLightFraction {
@@ -162,6 +156,25 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { state.refreshOllamaAvailability() }
+    }
+
+    @ViewBuilder
+    private func recoveryControl(_ variant: ModelAssets.Variant) -> some View {
+        if state.checkingAssets {
+            ProgressView()
+        } else if let error = state.assetErrors[variant.importName] {
+            Text(error).foregroundStyle(.red)
+        } else if state.ollamaAvailability == nil || state.ollamaAvailability == .notRunning ||
+                    state.ollamaAvailability == .notInstalled {
+            Text(L10n.t("assets.unknown"))
+        } else {
+            let local = state.localAssets[variant.importName] != nil
+            Button(L10n.t(local ? "assets.reimport" : "settings.prediction.rivergpt.install")) {
+                startRiverGPTInstall(variant: variant)
+            }
+            .disabled(isInstallingRiverGPT || isInstallingRiverGPTLight)
+        }
     }
 
     @ViewBuilder
@@ -232,7 +245,9 @@ struct SettingsView: View {
     @ViewBuilder
     private func updateControls(variant: RiverGPTModelInstaller.Variant) -> some View {
         let light = variant == .light
-        let installed = light ? settings.riverGPTLightVersionLabel : settings.riverGPTVersionLabel
+        let installed = state.localAssets[variant.importName]?.label
+            ?? (light ? settings.riverGPTLightVersionLabel : settings.riverGPTVersionLabel)
+        if let error = state.assetErrors[variant.importName] { Text(error).foregroundStyle(.red) }
         let update = light ? riverGPTLightUpdate : riverGPTUpdate
         let status = light ? riverGPTLightUpdateStatus : riverGPTUpdateStatus
         let checking = light ? isCheckingRiverGPTLight : isCheckingRiverGPT

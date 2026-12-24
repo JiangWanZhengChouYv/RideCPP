@@ -3,7 +3,7 @@ import Foundation
 
 /// One published build of a RiverGPT GGUF, read from the repository's `model.json`
 /// so the app can tell a newer upload from the one it installed.
-public struct RiverGPTModelVersion: Equatable, Sendable {
+public struct RiverGPTModelVersion: Codable, Equatable, Sendable {
     /// Monotonically increasing; labels are for display only.
     public let version: Int
     public let label: String
@@ -25,10 +25,6 @@ public struct RiverGPTModelVersion: Equatable, Sendable {
 
 /// Downloads a RiverGPT-Coder GGUF, preferring ModelScope and falling back to
 /// Hugging Face.
-///
-/// The file lives in Caches rather than Application Support because Ollama's
-/// Modelfile `FROM` line is easier to keep valid without quoting a path that
-/// contains spaces.
 public final class RiverGPTModelInstaller {
 
     public struct Source: Sendable {
@@ -61,7 +57,7 @@ public final class RiverGPTModelInstaller {
 
         public var sha256: String {
             switch self {
-            case .standard: return "81447aef703b1bda2668183721cef7aa96d376f750801ea46c0b209fb0e9f7e7"
+            case .standard: return "933f59cebe985b2a67b1d645f65c3cbcd7cb5c7d08807b00ffb53721658a301b"
             case .light: return "cde335dd8033728a962dceb97c2573e3c02b849ef63713a5dc10c6b4d16772d4"
             }
         }
@@ -92,8 +88,8 @@ public final class RiverGPTModelInstaller {
 
         /// The build shipped in this app. A repository `model.json` may advertise a
         /// newer one; without a manifest this is what the install button uses.
-        public var builtInVersion: Int { 4 }
-        public var builtInLabel: String { "v4" }
+        public var builtInVersion: Int { self == .light ? 3 : 4 }
+        public var builtInLabel: String { self == .light ? "v3-0.5b" : "v4" }
 
         /// Where the version manifest is published, in the same preference order.
         public var manifestSources: [Source] {
@@ -165,12 +161,11 @@ public final class RiverGPTModelInstaller {
     public var byteSize: Int64 { version?.bytes ?? variant.byteSize }
 
     public static var destinationDirectory: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("RideCPP/Models", isDirectory: true)
+        ModelAssets().root
     }
 
     public var destinationURL: URL {
-        Self.destinationDirectory.appendingPathComponent(fileName)
+        ModelAssets().location(version ?? variant.builtIn)
     }
 
     // MARK: - Version manifest
@@ -204,7 +199,7 @@ public final class RiverGPTModelInstaller {
     static func parseVersion(_ data: Data) -> RiverGPTModelVersion? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let number = root["version"] as? Int, number > 0,
-              let file = root["file"] as? String, file.hasSuffix(".gguf"),
+              let file = root["file"] as? String, file.hasSuffix(".gguf"), !file.contains("/"), !file.contains("\0"),
               let sha = root["sha256"] as? String,
               sha.count == 64, sha.allSatisfy({ $0.isHexDigit }),
               let bytes = root["bytes"] as? Int, bytes > 0 else {
@@ -218,6 +213,7 @@ public final class RiverGPTModelInstaller {
     }
 
     public func start() {
+        guard !finished else { return }
         if let existing = existingFile() {
             onProgress?(1, nil)
             verify(existing) { [weak self] result in
@@ -225,9 +221,13 @@ public final class RiverGPTModelInstaller {
                 switch result {
                 case .success:
                     self.finish(.success(existing))
-                case .failure:
-                    try? FileManager.default.removeItem(at: existing)
-                    self.attemptNext()
+                case .failure(let error):
+                    self.lastError = error
+                    if error is Failure {
+                        self.attemptNext()
+                    } else {
+                        self.finish(.failure(error))
+                    }
                 }
             }
             return
@@ -259,18 +259,25 @@ public final class RiverGPTModelInstaller {
             self?.onProgress?(fraction >= 0 ? fraction : 0, source.name)
         }
         downloader.onCompletion = { [weak self] result in
-            guard let self, !self.finished else { return }
+            guard let self, !self.finished else {
+                if case .success(let temporary) = result { try? FileManager.default.removeItem(at: temporary) }
+                return
+            }
             switch result {
             case .success(let temporary):
                 self.verify(temporary) { [weak self] verified in
+                    defer { try? FileManager.default.removeItem(at: temporary) }
                     guard let self, !self.finished else { return }
                     switch verified {
                     case .success(let url):
                         self.finish(.success(url))
                     case .failure(let error):
                         self.lastError = error
-                        try? FileManager.default.removeItem(at: temporary)
-                        self.attemptNext()
+                        if error is Failure {
+                            self.attemptNext()
+                        } else {
+                            self.finish(.failure(error))
+                        }
                     }
                 }
             case .failure(let error):
@@ -282,41 +289,14 @@ public final class RiverGPTModelInstaller {
     }
 
     private func verify(_ url: URL, completion: @escaping (Result<URL, Error>) -> Void) {
-        let expectedSize = byteSize
-        let expectedDigest = sha256
-        let destinationName = fileName
+        let identity = version ?? variant.builtIn
         DispatchQueue.global(qos: .utility).async {
-            do {
-                let size = (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0
-                guard size == expectedSize else { throw Failure.sizeMismatch }
-                guard try Self.digest(of: url) == expectedDigest else { throw Failure.checksumMismatch }
-                let destination = Self.destinationDirectory.appendingPathComponent(destinationName)
-                // The already-downloaded file is both source and destination;
-                // removing the destination here would delete the file we just
-                // verified.
-                if url.standardizedFileURL == destination.standardizedFileURL {
-                    DispatchQueue.main.async { completion(.success(destination)) }
-                    return
-                }
-                try FileManager.default.createDirectory(at: Self.destinationDirectory,
-                                                        withIntermediateDirectories: true)
-                if FileManager.default.fileExists(atPath: destination.path) {
-                    try FileManager.default.removeItem(at: destination)
-                }
-                do {
-                    try FileManager.default.moveItem(at: url, to: destination)
-                } catch {
-                    try FileManager.default.copyItem(at: url, to: destination)
-                    try? FileManager.default.removeItem(at: url)
-                }
-                DispatchQueue.main.async { completion(.success(destination)) }
-            } catch {
-                DispatchQueue.main.async { completion(.failure(error)) }
-            }
+            let result = Result { try ModelAssets().stage(url, version: identity) }
+            DispatchQueue.main.async { completion(result) }
         }
     }
 
-    private static func digest(of url: URL) throws -> String {
+    static func digest(of url: URL) throws -> String {
         var hasher = SHA256()
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }

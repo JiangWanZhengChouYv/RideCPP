@@ -73,7 +73,7 @@ final class PluginPanelTabsView: NSView {
     func select(id: String) {
         guard let index = order.firstIndex(of: id) else { return }
         tabs.selectedSegment = index
-        UserDefaults.standard.set(id, forKey: Self.selectedKey)
+        SettingsStore.appDefaults.set(id, forKey: Self.selectedKey)
         applySelection()
     }
 
@@ -82,12 +82,12 @@ final class PluginPanelTabsView: NSView {
         for (index, id) in order.enumerated() {
             tabs.setLabel(titles[id] ?? id, forSegment: index)
         }
-        let stored = UserDefaults.standard.string(forKey: Self.selectedKey)
+        let stored = SettingsStore.appDefaults.string(forKey: Self.selectedKey)
         if !order.isEmpty {
             let index = stored.flatMap { order.firstIndex(of: $0) } ?? 0
             tabs.selectedSegment = index
             if let id = order[safe: index] {
-                UserDefaults.standard.set(id, forKey: Self.selectedKey)
+                SettingsStore.appDefaults.set(id, forKey: Self.selectedKey)
             }
         }
         applySelection()
@@ -95,7 +95,7 @@ final class PluginPanelTabsView: NSView {
 
     @objc private func tabChanged() {
         if let id = order[safe: tabs.selectedSegment] {
-            UserDefaults.standard.set(id, forKey: Self.selectedKey)
+            SettingsStore.appDefaults.set(id, forKey: Self.selectedKey)
         }
         applySelection()
     }

@@ -1,6 +1,7 @@
 import Foundation
 import EditorCore
 import BuildKit
+import PluginCore
 
 /// Persistent, observable settings.
 ///
@@ -9,7 +10,13 @@ import BuildKit
 /// (no Swift macro) keep the build free of macro-plugin dependencies.
 public final class SettingsStore: ObservableObject {
 
-    public static let shared = SettingsStore()
+    static let appDefaults: UserDefaults = {
+        if ProcessInfo.processInfo.environment["RIDECPP_SELFTEST"] != nil {
+            return UserDefaults(suiteName: "com.ridecpp.SelfTest." + UUID().uuidString)!
+        }
+        return AssetPaths.isTest ? UserDefaults(suiteName: "com.ridecpp.RideCPPTest")! : .standard
+    }()
+    public static let shared = SettingsStore(defaults: appDefaults)
 
     // Editor
     @Published public var fontSize: Double { didSet { defaults.set(fontSize, forKey: Keys.fontSize) } }
@@ -137,10 +144,10 @@ public final class SettingsStore: ObservableObject {
             Keys.autoIndent: true,
             Keys.inlineModelEnabled: true,
             Keys.inlineModel: "",
-            Keys.riverGPTVersion: 4,
-            Keys.riverGPTVersionLabel: "v4",
-            Keys.riverGPTLightVersion: 3,
-            Keys.riverGPTLightVersionLabel: "v3",
+            Keys.riverGPTVersion: 0,
+            Keys.riverGPTVersionLabel: "—",
+            Keys.riverGPTLightVersion: 0,
+            Keys.riverGPTLightVersionLabel: "—",
             Keys.inlayHintsEnabled: true,
             Keys.disabledPluginIDs: [String](),
             // 240 is wide enough for the analysis panel's sentences without crowding the
@@ -160,9 +167,9 @@ public final class SettingsStore: ObservableObject {
         pluginPanelWidth = CGFloat(defaults.double(forKey: Keys.pluginPanelWidth))
         lastPluginPanelWidth = CGFloat(defaults.double(forKey: Keys.pluginPanelLastWidth))
         riverGPTVersion = defaults.integer(forKey: Keys.riverGPTVersion)
-        riverGPTVersionLabel = defaults.string(forKey: Keys.riverGPTVersionLabel) ?? "v4"
+        riverGPTVersionLabel = defaults.string(forKey: Keys.riverGPTVersionLabel) ?? "—"
         riverGPTLightVersion = defaults.integer(forKey: Keys.riverGPTLightVersion)
-        riverGPTLightVersionLabel = defaults.string(forKey: Keys.riverGPTLightVersionLabel) ?? "v3"
+        riverGPTLightVersionLabel = defaults.string(forKey: Keys.riverGPTLightVersionLabel) ?? "—"
         fontSize = defaults.double(forKey: Keys.fontSize)
         indentWidth = defaults.integer(forKey: Keys.indentWidth)
         indentWithTabs = defaults.bool(forKey: Keys.indentWithTabs)

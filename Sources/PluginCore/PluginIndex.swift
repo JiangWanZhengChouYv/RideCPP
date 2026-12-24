@@ -5,7 +5,7 @@ import Foundation
 /// Distinct from `PluginManifest`, which is what an *installed* plugin carries in
 /// its own folder. The index is the catalogue: it knows where to download a plugin
 /// and what the current version is; the manifest knows what is already on disk.
-public struct PluginIndexEntry: Equatable, Sendable {
+public struct PluginIndexEntry: Codable, Equatable, Sendable {
 
     /// Stable id, the same value the manifest uses.
     public let id: String

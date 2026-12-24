@@ -121,4 +121,67 @@ final class PluginInstallerTests: XCTestCase {
                       "\(module).dylib must be the file that was installed")
         XCTAssertEqual(module, "library", "the archive name must not leak into the entry")
     }
+
+    func testInventorySurvivesCleanupAndRestoresDisabledPlugin() throws {
+        let directory = root.appendingPathComponent("Plugins")
+        let inventory = PluginInventory(directory: directory)
+        let data = try makePluginArchive(entry: "example")
+        let entry = PluginIndexEntry(id: "com.example.test", name: "Example", version: "1.0", author: "test",
+                                     summary: "", entry: "example", downloadURL: URL(string: "https://example.invalid/x")!,
+                                     sha256: PluginInstaller.sha256(of: data), capabilities: [.command], homepage: nil)
+        let payload = root.appendingPathComponent("payload")
+        try FileManager.default.createDirectory(at: payload, withIntermediateDirectories: true)
+        try Data("lib".utf8).write(to: payload.appendingPathComponent("example.dylib"))
+        try PluginInstaller.writeInstalledManifest(entry, into: payload)
+        let installed = try inventory.install(entry, payload: payload, data: data, enabled: true, restoring: false)
+        try inventory.setEnabled(false, id: entry.id)
+        _ = try inventory.install(entry, payload: payload, data: data, enabled: true, restoring: false)
+        XCTAssertTrue(try inventory.reconcile(disabled: []).disabled.contains(entry.id))
+        try FileManager.default.removeItem(at: directory)
+        let missing = try inventory.reconcile(disabled: []).missing
+        XCTAssertEqual(missing.first?.source, entry)
+        XCTAssertTrue(inventory.hasBackup(entry))
+        let restored = expectation(description: "offline recovery")
+        PluginInstaller().install(entry, into: directory, restoring: true, progress: { _ in }, completion: { result in
+            if case .failure(let error) = result { XCTFail(error.message) }
+            restored.fulfill()
+        })
+        wait(for: [restored], timeout: 5)
+        XCTAssertTrue(try inventory.reconcile(disabled: []).missing.isEmpty)
+        XCTAssertTrue(try inventory.reconcile(disabled: []).disabled.contains(entry.id))
+        try inventory.uninstall(id: entry.id, folder: installed)
+        XCTAssertFalse(inventory.hasBackup(entry))
+        XCTAssertTrue(try inventory.reconcile(disabled: []).missing.isEmpty)
+    }
+
+    func testDirectoryFailureIsNotAnEmptyScan() throws {
+        let file = root.appendingPathComponent("not-directory")
+        try Data().write(to: file)
+        XCTAssertThrowsError(try PluginScanner.scanChecked(directory: file))
+        XCTAssertNotNil(PluginScanner.scan(directory: file).first?.failure)
+        XCTAssertNotEqual(PluginScanner.defaultDirectory(appName: "RideCPP"),
+                          PluginScanner.defaultDirectory(appName: "RideCpp-Test"))
+    }
+
+    func testLegacyInstallRebuildsReceiptAndRejectsCorruptArchive() throws {
+        let directory = root.appendingPathComponent("Plugins")
+        let inventory = PluginInventory(directory: directory)
+        let entry = PluginIndexEntry(id: "com.example.old", name: "Old", version: "1.0", author: "test",
+                                     summary: "", entry: "example", downloadURL: URL(string: "https://example.invalid/x")!,
+                                     sha256: String(repeating: "a", count: 64), capabilities: [.command], homepage: nil)
+        let folder = directory.appendingPathComponent(entry.id)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try PluginInstaller.writeInstalledManifest(entry, into: folder)
+        try Data("library".utf8).write(to: folder.appendingPathComponent("example.dylib"))
+        XCTAssertTrue(try inventory.reconcile(disabled: [entry.id]).disabled.contains(entry.id))
+        try Data("{".utf8).write(to: folder.appendingPathComponent("plugin.json"))
+        let broken = try inventory.reconcile(disabled: [])
+        XCTAssertNotNil(broken.entries.first?.failure)
+        XCTAssertNil(broken.missing.first?.source)
+        let snapshot = try inventory.reconcile(disabled: [], catalogue: [entry])
+        XCTAssertEqual(snapshot.missing.first?.source, entry)
+        try Data("corrupt".utf8).write(to: inventory.archive(entry))
+        XCTAssertFalse(inventory.hasBackup(entry))
+        XCTAssertTrue(snapshot.disabled.contains(entry.id))
+    }
 }

@@ -85,7 +85,7 @@ public final class AppState: ObservableObject {
             .sink { [weak self] _ in self?.settingsDidChange() }
             .store(in: &cancellables)
         observeUndoStacks()
-        recentFiles = (UserDefaults.standard.stringArray(forKey: Self.recentFilesKey) ?? [])
+        recentFiles = (SettingsStore.appDefaults.stringArray(forKey: Self.recentFilesKey) ?? [])
             .map { URL(fileURLWithPath: $0) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
 
@@ -391,15 +391,12 @@ public final class AppState: ObservableObject {
     }
     /// Latest clangd result per file, keyed by standardized URL.
     @Published var diagnosticsByFile: [URL: [LSPDiagnostic]] = [:]
-    /// out while the user is thinking about that line.
-
     var semanticProvider: SemanticCompletionProvider?
     /// Workspace root clangd is bound to.
     private var semanticWorkspace: URL?
 
     // MARK: - Inline predictions
 
-    /// Local model client (Ollama).
     let ollama = OllamaClient()
     /// Model to use, once one has been found on the server.
     @Published public internal(set) var inlineModelName: String?
@@ -407,6 +404,9 @@ public final class AppState: ObservableObject {
     var inlineSuggestionGeneration = 0
     /// In-flight model download.
     var pendingPull: OllamaClient.PullTask?
+    @Published var localAssets: [String: RiverGPTModelVersion] = [:]
+    @Published var assetErrors: [String: String] = [:]
+    @Published var checkingAssets = false
     var riverGPTInstaller: RiverGPTModelInstaller?
 
     /// Creates the clangd-backed provider and wires it to every open document.
@@ -890,7 +890,7 @@ func nearestPendingDiagnostic(in textView: CodeTextView,
             updated = Array(updated.prefix(Self.recentFilesLimit))
         }
         recentFiles = updated
-        UserDefaults.standard.set(updated.map(\.path), forKey: Self.recentFilesKey)
+        SettingsStore.appDefaults.set(updated.map(\.path), forKey: Self.recentFilesKey)
     }
 
     /// Opens a file picker (used by menus and the empty editor state).

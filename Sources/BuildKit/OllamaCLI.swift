@@ -27,7 +27,7 @@ public enum OllamaCLI {
                                     "top_p": "1",
                                     "num_ctx": "2048"
                                  ]) -> String {
-        var lines = ["FROM \(gguf.path)"]
+        var lines = ["FROM ./\(gguf.lastPathComponent)"]
         for key in parameters.keys.sorted() {
             lines.append("PARAMETER \(key) \(parameters[key] ?? "")")
         }
@@ -51,10 +51,17 @@ public enum OllamaCLI {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let modelfileURL = directory.appendingPathComponent("Modelfile")
-            try modelfile(from: gguf, parameters: parameters)
+            let model = directory.appendingPathComponent("asset.gguf")
+            do {
+                try FileManager.default.linkItem(at: gguf, to: model)
+            } catch {
+                try FileManager.default.copyItem(at: gguf, to: model)
+            }
+            try modelfile(from: model, parameters: parameters)
                 .write(to: modelfileURL, atomically: true, encoding: .utf8)
 
             let process = Process()
+            process.currentDirectoryURL = directory
             process.executableURL = binary
             process.arguments = ["create", name, "-f", modelfileURL.path]
             let pipe = Pipe()

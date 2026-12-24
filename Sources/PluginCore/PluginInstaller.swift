@@ -57,8 +57,23 @@ public final class PluginInstaller {
     /// folder the user cannot tell is broken.
     public func install(_ entry: PluginIndexEntry,
                         into pluginsDirectory: URL,
+                        enabled: Bool = true, restoring: Bool = false,
                         progress: @escaping (Progress) -> Void,
                         completion: @escaping (Result<URL, InstallError>) -> Void) {
+        guard PluginManifest.isValidIdentifier(entry.id), !entry.id.hasPrefix("."),
+              PluginManifest.isValidIdentifier(entry.entry), PluginIndex.isHexDigest(entry.sha256) else {
+            return finish(.failure(.notAZip), completion)
+        }
+        if restoring {
+            let inventory = PluginInventory(directory: pluginsDirectory)
+            if let data = try? Data(contentsOf: inventory.archive(entry)), Self.sha256(of: data) == entry.sha256 {
+                DispatchQueue.global(qos: .utility).async {
+                    self.unpackAndInstall(data, entry: entry, into: pluginsDirectory, enabled: enabled,
+                                          restoring: true, progress: progress, completion: completion)
+                }
+                return
+            }
+        }
         // Captured strongly on purpose. A caller that writes `PluginInstaller()
         // .install(...)` has no other reference, and a weak capture would drop the
         // completion silently — the download would run and then report nothing,
@@ -80,7 +95,7 @@ public final class PluginInstaller {
                                    completion)
             }
             self.unpackAndInstall(data, entry: entry, into: pluginsDirectory,
-                                  progress: progress, completion: completion)
+                                  enabled: enabled, restoring: restoring, progress: progress, completion: completion)
         }
         // Progress reporting is per-download-task rather than byte-level here: the
         // archives are small, and a byte-accurate bar would need a delegate object
@@ -92,7 +107,7 @@ public final class PluginInstaller {
     // MARK: - Installing
 
     private func unpackAndInstall(_ data: Data, entry: PluginIndexEntry, into pluginsDirectory: URL,
-                                  progress: @escaping (Progress) -> Void,
+                                  enabled: Bool, restoring: Bool, progress: @escaping (Progress) -> Void,
                                   completion: @escaping (Result<URL, InstallError>) -> Void) {
         progress(.installing)
         let staging = fileManager.temporaryDirectory
@@ -123,26 +138,18 @@ public final class PluginInstaller {
                 return finish(.failure(.missingEntryPoint("\(entry.entry).dylib")), completion)
             }
 
-            let destination = pluginsDirectory.appendingPathComponent(entry.id, isDirectory: true)
-            try fileManager.createDirectory(at: pluginsDirectory, withIntermediateDirectories: true)
-            // Replace atomically-ish: move the old one aside first, so a failure to
-            // move the new one in does not leave neither.
-            let backup = pluginsDirectory.appendingPathComponent(".\(entry.id).previous", isDirectory: true)
-            try? fileManager.removeItem(at: backup)
-            if fileManager.fileExists(atPath: destination.path) {
-                try fileManager.moveItem(at: destination, to: backup)
-            }
-            do {
-                try fileManager.moveItem(at: payload, to: destination)
-            } catch {
-                if fileManager.fileExists(atPath: backup.path) {
-                    try? fileManager.moveItem(at: backup, to: destination)
+            let paths = try fileManager.subpathsOfDirectory(atPath: payload.path)
+            for path in paths {
+                let file = payload.appendingPathComponent(path)
+                if try file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true {
+                    throw CocoaError(.fileReadCorruptFile)
                 }
-                return finish(.failure(.archiveUnreadable(error.localizedDescription)), completion)
             }
-            // The manifest lives beside the dylib so the scanner sees a complete plugin.
-            try? Self.writeInstalledManifest(entry, into: destination)
-            try? fileManager.removeItem(at: backup)
+            try Self.writeInstalledManifest(entry, into: payload)
+            guard case .success(let manifest) = PluginManifest.load(from: payload), manifest.id == entry.id,
+                  manifest.entryModuleName == entry.entry else { throw CocoaError(.fileReadCorruptFile) }
+            let destination = try PluginInventory(directory: pluginsDirectory)
+                .install(entry, payload: payload, data: data, enabled: enabled, restoring: restoring)
             finish(.success(destination), completion)
         } catch {
             finish(.failure(.archiveUnreadable(error.localizedDescription)), completion)

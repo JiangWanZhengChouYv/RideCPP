@@ -350,3 +350,15 @@
 "model.tier.balanced" = "balanced";
 "model.tier.quality" = "best quality";
 "settings.prediction.modelHint" = "0.5b is fastest and coolest; 1.5b balances quality and speed; 3b gives the best suggestions if your Mac can afford it.";
+
+"assets.unknown" = "Ollama unavailable. Installation status unknown.";
+
+"assets.reimport" = "Reimport local GGUF offline";
+
+"assets.missing" = "Installed files missing";
+
+"assets.backup" = "Verified local archive";
+
+"assets.manual" = "No verified archive source. Restore manually from the original source.";
+
+"assets.restore" = "Restore listed plugins (use local archives or download from the sources shown)";

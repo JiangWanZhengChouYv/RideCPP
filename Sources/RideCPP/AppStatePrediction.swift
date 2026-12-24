@@ -159,29 +159,51 @@ func wireInlineSuggestion(_ document: DocumentModel) {
 /// tell the user exactly what is missing — not installed, not running, or a
 /// model that still needs pulling.
 public func refreshOllamaAvailability() {
+    refreshModelAssets()
     ollama.checkAvailability(preferred: settings.inlineModel) { [weak self] availability in
-        guard let self, !AppState.isTerminating else { return }
-        // Result arriving during teardown: publishing it rebuilds the menu bar while
-        // AppKit is closing the app, which crashes. Nothing needs this value once the
-        // user has quit.
-        self.ollamaAvailability = availability
-        switch availability {
-        case .ready(let model):
-            self.inlineModelName = model
-            // Every installed code model is offered in settings; without this the
-            // picker only ever showed the one that happened to be active.
-            // Every installed model is offered, not just the coder ones.
-            //
-            // Only FIM-trained models produce usable continuations — a chat model
-            // completes `for` as a sentence — but hiding the rest made the picker look
-            // broken when the only model installed was something else, and "the list is
-            // empty" gives no hint about what to install. Coder models sort first, so
-            // the ones that work are still what a user sees at the top.
-            self.availableInlineModels = sortedForInlineUse(self.ollama.availableModels)
-        case .notInstalled, .notRunning, .modelMissing:
-            self.inlineModelName = nil
-            self.availableInlineModels = []
+        DispatchQueue.main.async {
+            guard let self, !AppState.isTerminating else { return }
+            self.ollamaAvailability = availability
+            switch availability {
+            case .ready(let model):
+                self.inlineModelName = model
+                self.availableInlineModels = sortedForInlineUse(self.ollama.availableModels)
+            case .modelMissing:
+                // A running server may have RiverGPT but none of the default Qwen models.
+                let models = sortedForInlineUse(self.ollama.availableModels)
+                self.availableInlineModels = models
+                let known = [ModelAssets.Variant.light.importName, ModelAssets.Variant.standard.importName]
+                self.inlineModelName = known.first(where: models.contains)
+                if let active = self.inlineModelName { self.ollamaAvailability = .ready(active) }
+            case .notInstalled, .notRunning:
+                self.inlineModelName = nil
+                self.availableInlineModels = []
+            }
         }
+    }
+}
+
+private func refreshModelAssets() {
+    guard !checkingAssets, !Self.isSelfTestRun, riverGPTInstaller == nil else { return }
+    checkingAssets = true
+    let variants: [(ModelAssets.Variant, Int)] = [(.standard, settings.riverGPTVersion),
+                                                  (.light, settings.riverGPTLightVersion)]
+    DispatchQueue.global(qos: .utility).async { [weak self] in
+        for (variant, number) in variants {
+            let result = Result { try ModelAssets().recover(variant, installed: number) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !Self.isTerminating else { return }
+                self.assetErrors[variant.importName] = nil
+                self.localAssets[variant.importName] = nil
+                switch result {
+                case .success(let version):
+                    self.localAssets[variant.importName] = version
+                case .failure(let error):
+                    self.assetErrors[variant.importName] = error.localizedDescription
+                }
+            }
+        }
+        DispatchQueue.main.async { [weak self] in self?.checkingAssets = false }
     }
 }
 
@@ -203,6 +225,11 @@ public func installRiverGPTModel(variant: RiverGPTModelInstaller.Variant = .stan
                                  version: RiverGPTModelVersion? = nil,
                                  progress: @escaping (Double, String) -> Void,
                                  completion: @escaping (Result<Void, Error>) -> Void) {
+    if version == nil, let local = localAssets[variant.importName] {
+        startRiverGPTInstall(variant: variant, version: local, offline: true,
+                             progress: progress, completion: completion)
+        return
+    }
     // Without an explicit version, ask the repository first so a fresh install gets
     // the newest build; a failed check falls back to the one shipped in the app.
     guard let version else {
@@ -225,8 +252,8 @@ public func checkRiverGPTUpdate(variant: RiverGPTModelInstaller.Variant = .stand
     RiverGPTModelInstaller.fetchVersion(variant: variant) { [weak self] remote in
         DispatchQueue.main.async {
             guard let self else { completion(nil); return }
-            let installed = variant == .standard
-                ? self.settings.riverGPTVersion : self.settings.riverGPTLightVersion
+            let installed = self.localAssets[variant.importName]?.version ?? (variant == .standard
+                ? self.settings.riverGPTVersion : self.settings.riverGPTLightVersion)
             completion(remote.flatMap { $0.version > installed ? $0 : nil })
         }
     }
@@ -234,10 +261,14 @@ public func checkRiverGPTUpdate(variant: RiverGPTModelInstaller.Variant = .stand
 
 private func startRiverGPTInstall(variant: RiverGPTModelInstaller.Variant,
                                   version: RiverGPTModelVersion?,
+                                  offline: Bool = false,
                                   progress: @escaping (Double, String) -> Void,
                                   completion: @escaping (Result<Void, Error>) -> Void) {
-    riverGPTInstaller?.cancel()
-    let installer = RiverGPTModelInstaller(variant: variant, version: version)
+    guard riverGPTInstaller == nil, !checkingAssets else {
+        completion(.failure(CocoaError(.fileLocking)))
+        return
+    }
+    let installer = RiverGPTModelInstaller(variant: variant, sources: offline ? [] : nil, version: version)
     riverGPTInstaller = installer
     installer.onProgress = { fraction, source in
         let status: String
@@ -256,14 +287,22 @@ private func startRiverGPTInstall(variant: RiverGPTModelInstaller.Variant,
                 progress(1, L10n.t("settings.prediction.rivergpt.importing"))
             }
             OllamaCLI.createModel(
-                name: variant.ollamaName,
+                name: variant.importName,
                 from: url
             ) { [weak self] result in
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.riverGPTInstaller = nil
                     if case .success = result {
-                        self.settings.inlineModel = variant.ollamaName
+                        let identity = version ?? variant.builtIn
+                        do {
+                            try ModelAssets().commit(identity, for: variant)
+                        } catch {
+                            completion(.failure(error))
+                            return
+                        }
+                        self.localAssets[variant.importName] = identity
+                        self.settings.inlineModel = variant.importName
                         self.recordInstalledVersion(variant: variant, version: version)
                         self.refreshOllamaAvailability()
                     }
@@ -296,11 +335,11 @@ private func recordInstalledVersion(variant: RiverGPTModelInstaller.Variant,
 
 /// Whether Ollama already has the RiverGPT-Coder model.
 public var isRiverGPTInstalled: Bool {
-    availableInlineModels.contains(RiverGPTModelInstaller.Variant.standard.ollamaName)
+    availableInlineModels.contains(RiverGPTModelInstaller.Variant.standard.importName)
 }
 
 public var isRiverGPTLightInstalled: Bool {
-    availableInlineModels.contains(RiverGPTModelInstaller.Variant.light.ollamaName)
+    availableInlineModels.contains(RiverGPTModelInstaller.Variant.light.importName)
 }
 
 /// Asks the local model for a continuation, replacing the offline guess when a

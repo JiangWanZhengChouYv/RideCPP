@@ -12,7 +12,7 @@ public struct PluginManifest: Equatable, Sendable {
     /// Declared up front so the settings list can say what a plugin would do before
     /// any of its code runs — and so a future loader can refuse a capability it
     /// does not implement instead of failing at call time.
-    public enum Capability: String, CaseIterable, Sendable {
+    public enum Capability: String, Codable, CaseIterable, Sendable {
         /// Adds entries to the command palette / menu.
         case command
         /// Contributes colours and fonts.
@@ -106,8 +106,13 @@ public extension PluginManifest {
     /// sees a folder on disk and nothing in the app.
     static func load(from directory: URL) -> Result<PluginManifest, LoadFailure> {
         let file = directory.appendingPathComponent(manifestFileName)
-        guard let data = try? Data(contentsOf: file) else {
+        let data: Data
+        do {
+            data = try Data(contentsOf: file)
+        } catch CocoaError.fileReadNoSuchFile {
             return .failure(.missingManifest)
+        } catch {
+            return .failure(.malformed(error.localizedDescription))
         }
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return .failure(.malformed("not a JSON object"))
@@ -136,6 +141,9 @@ public extension PluginManifest {
         let capabilities = (root["capabilities"] as? [String] ?? [])
             .compactMap { Capability(rawValue: $0.lowercased()) }
         let module = text("entry")
+        if let module, module.contains("/") || module.contains("\0") {
+            return .failure(.malformed("invalid entry"))
+        }
 
         return .success(PluginManifest(id: id, name: name, version: version,
                                        author: author, summary: summary,

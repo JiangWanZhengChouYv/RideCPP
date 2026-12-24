@@ -52,7 +52,7 @@ public final class UpdateController: ObservableObject {
     // MARK: - Checking
 
     public func checkAutomatically() {
-        let last = UserDefaults.standard.double(forKey: Self.lastCheckKey)
+        let last = SettingsStore.appDefaults.double(forKey: Self.lastCheckKey)
         guard UpdateThrottle.shouldCheck(lastCheck: last,
                                          now: Date().timeIntervalSince1970) else { return }
         check(userInitiated: false)
@@ -80,7 +80,7 @@ public final class UpdateController: ObservableObject {
                 let release = try await UpdateChecker.checkForUpdate(current: version)
                 guard let self else { return }
                 if !userInitiated {
-                    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
+                    SettingsStore.appDefaults.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
                 }
                 if let release {
                     self.available = release

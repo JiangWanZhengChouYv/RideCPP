@@ -50,12 +50,7 @@ public enum PluginScanner {
     /// Uses the running bundle's name so the test build reads its own folder and
     /// the two installations cannot enable each other's plugins.
     public static func defaultDirectory(appName: String? = nil) -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory,
-                                            in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let name = appName ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String
-            ?? "RideCPP"
-        return base.appendingPathComponent(name, isDirectory: true)
+        AssetPaths.root(.applicationSupportDirectory, name: appName ?? AssetPaths.name)
             .appendingPathComponent(folderName, isDirectory: true)
     }
 
@@ -65,11 +60,20 @@ public enum PluginScanner {
     /// Entries are sorted by title so the list does not reorder itself when a
     /// folder happens to be read first.
     public static func scan(directory: URL) -> [PluginEntry] {
+        do {
+            return try scanChecked(directory: directory)
+        } catch {
+            return [PluginEntry(directory: directory, manifest: nil, failure: .malformed(error.localizedDescription))]
+        }
+    }
+
+    public static func scanChecked(directory: URL) throws -> [PluginEntry] {
         let manager = FileManager.default
-        guard let contents = try? manager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]) else {
+        let contents: [URL]
+        do {
+            contents = try manager.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+        } catch CocoaError.fileReadNoSuchFile {
             return []
         }
 

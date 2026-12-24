@@ -14,6 +14,9 @@ import EditorWindow
 final class PluginCenter: ObservableObject {
 
     @Published private(set) var entries: [PluginEntry] = []
+    @Published private(set) var missing: [PluginInventory.Record] = []
+    @Published private(set) var inventoryError: String?
+    var inventory: PluginInventory { PluginInventory(directory: directory) }
     /// Where plugins are read from; shown in the page so the folder is findable.
     let directory: URL
     /// The published catalogue, empty until fetched or when the fetch failed.
@@ -168,6 +171,7 @@ final class PluginCenter: ObservableObject {
                 self.isLoadingIndex = false
                 self.indexSource = source
                 self.catalogue = entries ?? []
+                if entries != nil { self.refresh() }
                 self.indexError = message
             }
         }
@@ -182,11 +186,12 @@ final class PluginCenter: ObservableObject {
     }
 
     /// Downloads and installs one plugin, then rescans so it appears as installed.
-    func install(_ entry: PluginIndexEntry, settings: SettingsStore) {
+    func install(_ entry: PluginIndexEntry, settings: SettingsStore, restoring: Bool = false) {
         guard !installing.contains(entry.id) else { return }
         installing.insert(entry.id)
         installErrors.removeValue(forKey: entry.id)
-        installer.install(entry, into: directory, progress: { _ in }) { [weak self] result in
+        installer.install(entry, into: directory, enabled: !settings.disabledPluginIDs.contains(entry.id),
+                          restoring: restoring, progress: { _ in }, completion: { [weak self] result in
             guard let self else { return }
             self.installing.remove(entry.id)
             switch result {
@@ -205,7 +210,7 @@ final class PluginCenter: ObservableObject {
             case .failure(let error):
                 self.installErrors[entry.id] = error.message
             }
-        }
+        })
     }
 
     /// Reloads one plugin's code without restarting the app.
@@ -338,11 +343,14 @@ final class PluginCenter: ObservableObject {
     func uninstall(_ entry: PluginEntry) -> UninstallOutcome {
         let wasLoaded = loadedPlugin(id: entry.manifest?.id ?? "") != nil
         do {
-            try FileManager.default.removeItem(at: entry.directory)
+            try inventory.uninstall(id: entry.identifier, folder: entry.directory)
         } catch {
             return .failed(error.localizedDescription)
         }
         if let id = entry.manifest?.id {
+            activePlugins.removeAll { $0.id == id }
+            pluginUI?.detach(pluginID: id)
+            pluginThemes.removeValue(forKey: id)
             loadFailures.removeValue(forKey: id)
             pluginCommands.removeValue(forKey: id)
         }
@@ -352,7 +360,18 @@ final class PluginCenter: ObservableObject {
 
     /// Re-reads the folder.
     func refresh() {
-        entries = PluginScanner.scan(directory: directory)
+        do {
+            let settings = SettingsStore.shared
+            let snapshot = try inventory.reconcile(disabled: settings.disabledPluginIDs, catalogue: catalogue)
+            if !snapshot.disabled.isSubset(of: settings.disabledPluginIDs) {
+                settings.disabledPluginIDs.formUnion(snapshot.disabled)
+            }
+            entries = snapshot.entries
+            missing = snapshot.missing
+            inventoryError = nil
+        } catch {
+            inventoryError = error.localizedDescription
+        }
     }
 
     /// Whether a plugin is switched on.
@@ -367,6 +386,12 @@ final class PluginCenter: ObservableObject {
     /// Turns a plugin on or off.
     func setEnabled(_ enabled: Bool, for entry: PluginEntry, settings: SettingsStore) {
         guard let id = entry.manifest?.id else { return }
+        do {
+            try inventory.setEnabled(enabled, id: id)
+        } catch {
+            inventoryError = error.localizedDescription
+            if enabled { return }
+        }
         if enabled {
             settings.disabledPluginIDs.remove(id)
             // Load it now. Turning a plugin back on is a request for it to work, and
@@ -439,12 +464,15 @@ struct PluginsPane: View {
     var body: some View {
         Form {
             Section {
-                if center.entries.isEmpty {
+                if let error = center.inventoryError {
+                    Text(error).foregroundStyle(.red)
+                } else if !center.missing.isEmpty {
+                    missingPlugins
+                } else if center.entries.isEmpty {
                     emptyState
-                } else {
-                    ForEach(center.entries, id: \.identifier) { entry in
-                        row(for: entry)
-                    }
+                }
+                ForEach(center.entries, id: \.identifier) { entry in
+                    row(for: entry)
                 }
             } header: {
                 Text(L10n.t("plugins.section.installed"))
@@ -491,6 +519,7 @@ struct PluginsPane: View {
         }
         .formStyle(.grouped)
         .task {
+            center.refresh()
             // Fetched when the page opens: the catalogue is only useful in here.
             center.loadIndex()
         }
@@ -517,14 +546,29 @@ struct PluginsPane: View {
             : L10n.t("plugins.reload.failed")
     }
 
-    /// Confirms, then removes the plugin's folder.
-    ///
-    /// A confirmation because the folder is deleted outright — there is no trash step,
-    /// and a user who mis-clicks would have to download the plugin again.
-    /// Confirms, then removes an installed plugin's folder.
-    ///
-    /// Takes the on-disk entry rather than a catalogue entry: the installed list knows
-    /// the plugin, not which version the marketplace is offering.
+    private var missingPlugins: some View {
+        let sources = center.missing.compactMap(\.source)
+        return VStack(alignment: .leading, spacing: 6) {
+            Label(L10n.t("assets.missing"), systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            ForEach(center.missing) { record in
+                Text("\(record.id) · \(record.version)")
+                if let source = record.source {
+                    Text(center.inventory.hasBackup(source) ? L10n.t("assets.backup") : source.downloadURL.absoluteString)
+                        .font(.caption).textSelection(.enabled)
+                } else {
+                    Text(L10n.t("assets.manual")).font(.caption)
+                }
+                if let error = center.installErrors[record.id] { Text(error).foregroundStyle(.red) }
+            }
+            if !sources.isEmpty {
+                Button(L10n.t("assets.restore")) {
+                    for source in sources { center.install(source, settings: settings, restoring: true) }
+                }
+                .disabled(!center.installing.isEmpty)
+            }
+        }
+    }
+
     private func uninstallInstalled(_ entry: PluginEntry) {
         guard let manifest = entry.manifest else { return }
         let alert = NSAlert()

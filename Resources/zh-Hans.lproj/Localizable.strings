@@ -350,3 +350,15 @@
 "model.tier.balanced" = "平衡";
 "model.tier.quality" = "高质量";
 "settings.prediction.modelHint" = "0.5b 最快、最省电；1.5b 质量和速度平衡；3b 建议质量最好，适合性能较好的 Mac。";
+
+"assets.unknown" = "Ollama 不可达，安装状态未知";
+
+"assets.reimport" = "从本地 GGUF 重新导入（无需下载）";
+
+"assets.missing" = "已安装文件缺失";
+
+"assets.backup" = "使用已校验的本地安装包";
+
+"assets.manual" = "没有可信安装源，请从原来源手动恢复。";
+
+"assets.restore" = "恢复列出的插件（本地优先，缺少时从所示来源下载）";
