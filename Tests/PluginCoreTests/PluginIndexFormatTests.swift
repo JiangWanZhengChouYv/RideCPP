@@ -53,14 +53,14 @@ final class PluginIndexFormatTests: XCTestCase {
 
     /// Copies the generator and a fixture plugin into a scratch tree.
     private func stageFixture() throws -> URL {
-        guard let source = repositoryRoot else {
+        let checkout = ProcessInfo.processInfo.environment["RIDECPP_PLUGINS_ROOT"]
+        guard let source = checkout.map({ URL(fileURLWithPath: $0) }) ?? repositoryRoot else {
             throw XCTSkip("repository root not found from \(#filePath)")
         }
         // The generator moved to the RideCPP-Plugins repository with the registry, so
         // this repository alone cannot run the cross-language check. The check is still
         // the only thing that catches the generator and the parser disagreeing about a
-        // field name — a bug that shipped once — so it runs whenever both are checked
-        // out together, and skips here rather than failing for the wrong reason.
+        // field name. Set RIDECPP_PLUGINS_ROOT to the trusted registry checkout.
         guard FileManager.default.fileExists(
             atPath: source.appendingPathComponent("scripts/build-plugin-index.py").path) else {
             throw XCTSkip("the index generator lives in the RideCPP-Plugins repository")
@@ -102,6 +102,7 @@ final class PluginIndexFormatTests: XCTestCase {
             XCTAssertEqual(entry.id, "com.test.format")
             XCTAssertEqual(entry.version, "1.2.3")
             XCTAssertEqual(entry.entry, "format")
+            XCTAssertEqual(entry.summary, "Fixture.")
             // The field that broke: the download URL has to survive the round trip.
             XCTAssertEqual(entry.downloadURL.absoluteString, "https://example.com/format.zip")
             XCTAssertEqual(entry.sha256, String(repeating: "a", count: 64))

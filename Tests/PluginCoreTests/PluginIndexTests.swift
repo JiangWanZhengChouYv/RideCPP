@@ -35,9 +35,17 @@ final class PluginIndexTests: XCTestCase {
         XCTAssertEqual(entry.name, "Format Plus")
         XCTAssertEqual(entry.version, "1.2.0")
         XCTAssertEqual(entry.author, "Example")
+        XCTAssertEqual(entry.summary, "Extra formatting styles.")
         XCTAssertEqual(entry.capabilities, [.command, .formatter])
         XCTAssertEqual(entry.entry, "format-plus")
         XCTAssertEqual(entry.homepage?.host, "github.com")
+    }
+
+    func testGeneratedSummaryTakesPrecedenceOverLegacyDescription() throws {
+        let item = goodEntry.replacingOccurrences(of: #""description":"#,
+                                                  with: #""summary":"Current","description":"#)
+        let parsed = try PluginIndex.parse(makeIndex(item)).get()
+        XCTAssertEqual(parsed.first?.summary, "Current")
     }
 
     func testEmptyIndexIsValid() throws {

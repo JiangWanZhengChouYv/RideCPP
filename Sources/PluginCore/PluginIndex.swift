@@ -124,7 +124,7 @@ public enum PluginIndex {
               let sha = text("sha256"), isHexDigest(sha) else {
             return nil
         }
-        let summary = text("description") ?? ""
+        let summary = text("summary") ?? text("description") ?? ""
         let capabilities = (raw["capabilities"] as? [String] ?? [])
             .compactMap { PluginManifest.Capability(rawValue: $0.lowercased()) }
         let homepage = text("homepage").flatMap(URL.init(string:))
