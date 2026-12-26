@@ -46,6 +46,8 @@ final class SelfTestRunner {
         await checkEditingAndCompletion(state, document)
         await checkBuildRunAndInput(state, document)
         await checkConsoleAndOutput(state, document)
+        record("saved-editor-path", document.fileURL != nil && document.engine.textView.documentFileURL == document.fileURL,
+               "editor follows first save")
         await checkFormattingAndTabs(state, document)
         await checkFileOpenAndSettings(state, document)
     }
@@ -462,11 +464,12 @@ final class SelfTestRunner {
         // 9. A second tab keeps an independent undo stack and selection.
         let firstID = document.id
         let second = state.newDocument()
-        record("second-tab", state.documents.count == 2 && second.id != firstID,
-               "documents=\(state.documents.count)")
+        record("second-tab", state.documents.count == 2 && second.id != firstID, "documents=\(state.documents.count)")
         record("independent-undo",
                second.undoManager !== document.undoManager,
                "distinct undo managers")
+
+        await checkPluginEditorClose(state, closing: second, remaining: document)
 
         // 9b. Closing every tab leaves the welcome page, and numbering is reused.
         for open in state.documents {

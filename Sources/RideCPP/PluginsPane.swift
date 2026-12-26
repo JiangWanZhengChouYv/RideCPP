@@ -104,7 +104,14 @@ final class PluginCenter: ObservableObject {
         })
         // Keep the handles: without them the plugins are described but cannot run, so
         // they appeared loaded and did nothing until a reload replaced them.
-        activePlugins = outcome.loaded.compactMap(\.handle)
+        let next = outcome.loaded.compactMap(\.handle)
+        for old in activePlugins where old.uiEntry != nil {
+            // A newly loaded dylib has its own observers and per-document sessions.
+            if next.first(where: { $0.id == old.id })?.uiEntry != old.uiEntry {
+                pluginUI?.detach(pluginID: old.id)
+            }
+        }
+        activePlugins = next
         if !outcome.disabled.isEmpty {
             refresh()
         }
@@ -230,7 +237,8 @@ final class PluginCenter: ObservableObject {
         let module = manifest.entryModuleName ?? entry.directory.lastPathComponent
         switch PluginLoader().load(id: pluginID, directory: entry.directory, entry: module) {
         case .success(let plugin):
-            // Replace only this plugin's handle; the others keep working.
+            // Retire the old code only once the replacement has successfully loaded.
+            if isLoaded(pluginID) { pluginUI?.detach(pluginID: pluginID) }
             activePlugins.removeAll { $0.id == pluginID }
             activePlugins.append(plugin)
             pluginCommands[pluginID] = plugin.descriptor.commands
@@ -264,7 +272,9 @@ final class PluginCenter: ObservableObject {
     /// Reloads one plugin's code without restarting the app.
     @discardableResult
     func reload(pluginID: String) -> Bool {
-        load(pluginID: pluginID)
+        guard load(pluginID: pluginID) else { return false }
+        onPluginsLoaded?()
+        return true
     }
 
     /// The live handle for a loaded plugin.

@@ -172,7 +172,8 @@ extension SelfTestRunner {
         state.submitConsoleLine("beta")
         let queued = state.queuedInputLines.count
         state.build(andRun: true)
-        let queuedRunFinished = await waitUntil(timeout: 60) { !state.isBuilding && !state.isRunning }
+        // Both flags are false between compiler exit and runStarted. Wait through that gap.
+        let queuedRunFinished = await waitUntil(timeout: 60) { state.runningDocumentID == nil }
         record("input-queued-before-run",
                queued == 2 && queuedRunFinished && state.outputText.contains("alpha+beta"),
                "queued=\(queued) output=\(escaped(String(state.outputText.suffix(160))))")

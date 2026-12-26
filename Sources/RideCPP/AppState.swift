@@ -178,15 +178,12 @@ public final class AppState: ObservableObject {
         updateWindowTitle()
         refreshUndoAvailability()
         selectedDocument?.focusEditor()
-        // A background tab has no view hierarchy while it is hidden, so a plugin panel
-        // could not be attached when the file opened. Attach when the tab comes forward,
-        // which is also what makes the panel appear on every tab, not just the first.
-        if let document = selectedDocument {
-            attachPluginUILater(to: document)
-        }
+        // A background editor has no container until its tab comes forward.
+        if let document = selectedDocument { attachPluginUILater(to: document) }
     }
 
     public func close(document: DocumentModel, askToSave: Bool = true) {
+        guard documents.contains(where: { $0 === document }) else { return }
         if askToSave, document.isDirty {
             guard confirmDiscardChanges(for: document) else { return }
         }
@@ -194,12 +191,14 @@ public final class AppState: ObservableObject {
         if runningDocumentID == document.id {
             stop()
         }
+        pluginUIHost.forget(engine: document.engine)
         documents.removeAll { $0.id == document.id }
         // Forget the file's diagnostics with it, or reopening the path later
         // would show stale squiggles from the previous session.
         diagnosticsByFile.removeValue(forKey: document.semanticURL.standardizedFileURL)
         if selectedDocumentID == document.id {
             selectedDocumentID = documents.last?.id
+            if let next = selectedDocument { attachPluginUILater(to: next) }
         }
         refreshUndoAvailability()
         // Closing the last tab shows the welcome page; it must not silently open
@@ -290,7 +289,12 @@ public final class AppState: ObservableObject {
     private func write(document: DocumentModel, to url: URL) -> Bool {
         do {
             try document.persistedText.write(to: url, atomically: true, encoding: .utf8)
+            let changedPath = document.fileURL?.standardizedFileURL != url.standardizedFileURL
             document.markSaved(to: url)
+            if changedPath {
+                document.engine.textView.documentFileURL = url
+                attachPluginUILater(to: document)
+            }
             rememberRecent(url)
             refreshUndoAvailability()
             updateWindowTitle()
@@ -429,12 +433,10 @@ public final class AppState: ObservableObject {
         for document in documents {
             document.engine.textView.completionProvider = provider
             document.engine.textView.documentFileURL = document.semanticURL
-            document.engine.textView.onDocumentSync = { [weak self] text, url in
+            document.engine.textView.onDocumentSync = { [weak self, weak document] text, url in
                 provider.syncDocument(text: text, fileURL: url)
-                // The marks on screen describe the previous text, so they are
-                // dropped as soon as it changes; what comes back after the pause
-                // is what the user is looking for.
-                if let self { self.clearPendingDiagnostics(for: document) }
+                // Diagnostics from before the edit no longer apply.
+                if let self, let document { self.clearPendingDiagnostics(for: document) }
             }
             provider.syncDocument(text: document.text, fileURL: document.semanticURL)
         }
@@ -507,20 +509,18 @@ func nearestPendingDiagnostic(in textView: CodeTextView,
 
     /// Points a newly opened document at the semantic provider as well.
     func attachSemanticProvider(to document: DocumentModel) {
+        document.engine.textView.documentFileURL = document.semanticURL
+        attachPluginUILater(to: document)
         if let provider = semanticProvider {
             document.engine.textView.completionProvider = provider
-            document.engine.textView.documentFileURL = document.semanticURL
-            document.engine.textView.onDocumentSync = { [weak self] text, url in
+            document.engine.textView.onDocumentSync = { [weak self, weak document] text, url in
                 provider.syncDocument(text: text, fileURL: url)
-                // The marks on screen describe the previous text, so they are
-                // dropped as soon as it changes; what comes back after the pause
-                // is what the user is looking for.
-                if let self { self.clearPendingDiagnostics(for: document) }
+                // Diagnostics from before the edit no longer apply.
+                if let self, let document { self.clearPendingDiagnostics(for: document) }
             }
             provider.syncDocument(text: document.text, fileURL: document.semanticURL)
             wireHoverAndNavigation(document, provider: provider)
             wireSignatureHint(document, provider: provider)
-            attachPluginUILater(to: document)
             wireInlayHints(document, provider: provider)
             // Ask once on open: the hook otherwise only fires on an edit, so a
             // freshly opened file showed no labels until the first keystroke.

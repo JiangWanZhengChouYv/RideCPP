@@ -11,9 +11,10 @@ import PluginUI
 @MainActor
 public final class PluginUIHost {
 
-    /// What one plugin attached, so teardown can undo it.
+    // The C teardown entry is global. Keep it even after the last document closes.
+    private var teardowns: [String: PluginUIABI.TeardownFunction] = [:]
+
     private struct Attachment {
-        let teardown: PluginUIABI.TeardownFunction?
         let backdrop: BackdropView
     }
 
@@ -55,7 +56,7 @@ public final class PluginUIHost {
         // Re-attaching to this editor replaces what this plugin had here, and only here.
         // The plugin's teardown is global (it takes no arguments), so calling it here
         // would remove the panel from the other tabs too; dropping the slot is enough.
-        detach(key: key, notifyPlugin: false)
+        detach(key: key)
 
         // The panel host is the editor container's reserved strip, not the window or the
         // scroll view: those belong to the editor, and a plugin adding to them broke the
@@ -101,7 +102,10 @@ public final class PluginUIHost {
             container.setPluginPanelWidth(wanted ? rememberedPanelWidth() : 0)
         }
         guard attached else { return false }
-        attachments[key] = Attachment(teardown: teardown, backdrop: backdrop)
+        attachments[key] = Attachment(backdrop: backdrop)
+        teardowns[plugin.id] = teardown
+        NotificationCenter.default.post(name: .pluginEditorDidAttach, object: engine.textView,
+                                        userInfo: ["pluginID": plugin.id])
         return true
     }
 
@@ -114,19 +118,16 @@ public final class PluginUIHost {
 
     /// Undoes whatever a plugin attached in every editor.
     public func detach(pluginID: String) {
-        var teardown: PluginUIABI.TeardownFunction?
         for key in attachments.keys.filter({ $0.plugin == pluginID }) {
-            if let attachment = attachments[key] { teardown = attachment.teardown ?? teardown }
-            detach(key: key, notifyPlugin: false)
+            detach(key: key)
         }
         // Called once: the plugin's teardown has no arguments and undoes everything it
         // attached, so running it per editor would repeat the same work.
-        teardown?()
+        teardowns.removeValue(forKey: pluginID)?()
     }
 
-    private func detach(key: AttachmentKey, notifyPlugin: Bool) {
+    private func detach(key: AttachmentKey) {
         guard let attachment = attachments.removeValue(forKey: key) else { return }
-        if notifyPlugin { attachment.teardown?() }
         // The plugin owns what it put in the backdrop; clearing it is the one thing
         // the host can do without guessing at the plugin's internals.
         attachment.backdrop.isHidden = true
@@ -168,10 +169,19 @@ public final class PluginUIHost {
         backdrop.needsDisplay = true
     }
 
-    /// Forgets one editor's backdrop when its window closes.
+    /// A tab switch only changes containers. Only AppState.close ends the editor lifetime.
     public func forget(engine: EditorEngine) {
         let key = ObjectIdentifier(engine)
+        NotificationCenter.default.post(name: .pluginEditorWillClose, object: engine.textView)
+        for attachment in attachments.keys.filter({ $0.engine == key }) {
+            detach(key: attachment)
+        }
         guard let backdrop = backdrops.removeValue(forKey: key) else { return }
         backdrop.removeFromSuperview()
     }
+}
+
+extension Notification.Name {
+    static let pluginEditorDidAttach = Notification.Name("RideCPP.pluginEditorDidAttach")
+    static let pluginEditorWillClose = Notification.Name("RideCPP.pluginEditorWillClose")
 }
